@@ -1,0 +1,81 @@
+# Prueba Ozone PDF en una Mac de GitHub y deja capturas de pantalla para revisar.
+# Se ejecuta solo a mano: pestaña Actions > "Probar en Mac" > Run workflow.
+# No compila nada ni toca los releases: descarga el .dmg de la versión elegida, lo instala,
+# abre la app (sola y con un PDF de prueba), saca capturas y revisa que no abra conexiones de red.
+name: Probar en Mac
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versión a probar (por ejemplo 2.1.12)"
+        required: true
+        default: "2.1.12"
+      mac:
+        description: "Tipo de Mac"
+        type: choice
+        options: [macos-15-intel, macos-15]
+        default: macos-15-intel
+
+permissions:
+  contents: read
+
+jobs:
+  probar:
+    runs-on: ${{ inputs.mac }}
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      V: ${{ inputs.version }}
+    steps:
+      - name: Descargar el .dmg de la versión
+        run: |
+          mkdir -p prueba capturas
+          # sirve tanto para releases publicados como para borradores
+          gh release download "v$V" -R "${{ github.repository }}" -p "*.dmg" -D prueba
+          ls -la prueba
+
+      - name: Instalar
+        run: |
+          DMG=$(ls prueba/*.dmg | head -1)
+          VOL=$(hdiutil attach "$DMG" -nobrowse | grep -o '/Volumes/.*' | head -1)
+          echo "Volumen: $VOL"; ls -la "$VOL"
+          cp -R "$VOL/Ozone PDF.app" /Applications/
+          hdiutil detach "$VOL" -force || true
+          xattr -dr com.apple.quarantine "/Applications/Ozone PDF.app" || true
+          sw_vers; system_profiler SPDisplaysDataType | grep -i resolution || true
+
+      - name: Abrir la app y sacar capturas
+        run: |
+          open "/Applications/Ozone PDF.app"
+          sleep 20
+          screencapture -x capturas/1-inicio.png
+          pgrep -ifl ozone || echo "La app no está corriendo"
+
+          # un PDF de prueba hecho con las herramientas de la Mac
+          printf 'Ozone PDF en macOS\n\nPrueba automatica de apertura de un PDF.\nDNI 12.345.678 - CBU 0000000000000000000000\n' > prueba/texto.txt
+          cupsfilter prueba/texto.txt > prueba/prueba.pdf 2>/dev/null || true
+          ls -la prueba
+          open -a "/Applications/Ozone PDF.app" prueba/prueba.pdf
+          sleep 12
+          screencapture -x capturas/2-con-pdf.png
+
+          # ventana en primer plano y más grande, por si quedó chica
+          osascript -e 'tell application "System Events" to tell (first process whose name contains "Ozone") to set frontmost to true' || true
+          osascript -e 'tell application "System Events" to tell (first process whose name contains "Ozone") to set size of front window to {1280, 800}' || true
+          sleep 3
+          screencapture -x capturas/3-ventana-grande.png
+
+      - name: Revisar que no haya conexiones de red
+        run: |
+          {
+            echo "Conexiones de red abiertas por Ozone PDF (debería estar vacío):"
+            lsof -i -n -P 2>/dev/null | grep -i ozone || echo "(ninguna)"
+          } | tee capturas/red.txt
+
+      - name: Guardar las capturas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas-mac-${{ inputs.mac }}-${{ inputs.version }}
+          path: capturas
