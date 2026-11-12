@@ -10,6 +10,7 @@ type Foto = {
   url: string;          // la foto original, para ajustar las esquinas
   img: Img;             // la foto decodificada (achicada si era enorme)
   esquinas: Punto[];
+  auto: Punto[];        // las esquinas que encontró la detección, para "Restablecer"
   filtro: Filtro;
   giro: number;
   resultado?: { bytes: Uint8Array; url: string };
@@ -69,6 +70,48 @@ async function procesar(f: Foto): Promise<{ bytes: Uint8Array; url: string }> {
   return { bytes: new Uint8Array(await blob.arrayBuffer()), url: URL.createObjectURL(blob) };
 }
 
+// ---------- vista previa del filtro en el editor ----------
+// Se aplica el filtro a una copia chica de la foto entera (sin recortar) y se guarda por foto y
+// filtro, así cambiar de filtro ya muestra cómo va a quedar y volver a uno ya visto es inmediato.
+const LADO_VISTA = 1000;
+const vistas = new Map<number, { chico: Img; urls: Partial<Record<Filtro, string>> }>();
+
+function achicar(img: Img, lado: number): Img {
+  const k = Math.min(1, lado / Math.max(img.w, img.h));
+  const a = document.createElement("canvas");
+  a.width = img.w; a.height = img.h;
+  a.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(img.d), img.w, img.h), 0, 0);
+  const b = document.createElement("canvas");
+  b.width = Math.max(1, Math.round(img.w * k)); b.height = Math.max(1, Math.round(img.h * k));
+  const ctx = b.getContext("2d")!;
+  ctx.drawImage(a, 0, 0, b.width, b.height);
+  return { w: b.width, h: b.height, d: ctx.getImageData(0, 0, b.width, b.height).data };
+}
+
+async function vistaDe(f: Foto): Promise<string> {
+  if (f.filtro === "original") return f.url;
+  let v = vistas.get(f.id);
+  if (!v) { v = { chico: achicar(f.img, LADO_VISTA), urls: {} }; vistas.set(f.id, v); }
+  const ya = v.urls[f.filtro];
+  if (ya) return ya;
+  const copia = new Uint8ClampedArray(v.chico.d);
+  const r = await pedir<Img>("vista", { img: { w: v.chico.w, h: v.chico.h, d: copia }, filtro: f.filtro }, [copia.buffer]);
+  const c = document.createElement("canvas");
+  c.width = r.w; c.height = r.h;
+  c.getContext("2d")!.putImageData(new ImageData(r.d as Uint8ClampedArray<ArrayBuffer>, r.w, r.h), 0, 0);
+  const url = await new Promise<string>((ok) => c.toBlob((b) => ok(URL.createObjectURL(b!)), "image/jpeg", 0.85));
+  v.urls[f.filtro] = url;
+  return url;
+}
+
+function olvidarVistas(id?: number) {
+  for (const [k, v] of vistas) {
+    if (id !== undefined && k !== id) continue;
+    Object.values(v.urls).forEach((u) => u && URL.revokeObjectURL(u));
+    vistas.delete(k);
+  }
+}
+
 let nFoto = 0;
 
 export default function Escaner(p: {
@@ -86,7 +129,7 @@ export default function Escaner(p: {
   // reconocer el texto (OCR) al crear el PDF: se recuerda lo que eligió la persona
   const [reconocer, setReconocer] = useState(() => { try { return localStorage.getItem("ozone.ocrEscaneo") !== "0"; } catch { return true; } });
 
-  useEffect(() => () => fotos.forEach((f) => { URL.revokeObjectURL(f.url); f.resultado && URL.revokeObjectURL(f.resultado.url); }),
+  useEffect(() => () => { fotos.forEach((f) => { URL.revokeObjectURL(f.url); f.resultado && URL.revokeObjectURL(f.resultado.url); }); olvidarVistas(); },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []);
 
@@ -98,7 +141,7 @@ export default function Escaner(p: {
         const { img, url } = await decodificar(b);
         const copia = new Uint8ClampedArray(img.d);
         const esquinas = await pedir<Punto[]>("detectar", { img: { w: img.w, h: img.h, d: copia } }, [copia.buffer]);
-        const f: Foto = { id: ++nFoto, url, img, esquinas, filtro: filtroGeneral, giro: 0 };
+        const f: Foto = { id: ++nFoto, url, img, esquinas, auto: esquinas, filtro: filtroGeneral, giro: 0 };
         f.resultado = await procesar(f);
         nuevas.push(f);
       }
@@ -180,6 +223,8 @@ export default function Escaner(p: {
   }
 
   function borrar(i: number) {
+    const f = fotos[i];
+    if (f) olvidarVistas(f.id);
     setFotos((a) => a.filter((_, k) => k !== i));
     setEditando(null);
   }
@@ -287,11 +332,18 @@ export default function Escaner(p: {
 }
 
 // ---------- ajustar esquinas y filtro de una foto ----------
+const ZOOM_LUPA = 2.5;
+const LADO_LUPA = 116;
+
 function Editor(p: { foto: Foto; alCambiar: (f: Foto) => void; alListo: (f: Foto) => void; alBorrar: () => void }) {
   const f = p.foto;
   const caja = useRef<HTMLDivElement>(null);
   const [tam, setTam] = useState({ w: 0, h: 0 });
-  const arrastre = useRef<number | null>(null);
+  // esquina que se arrastra y la distancia entre el dedo y la esquina: la esquina se mueve
+  // lo mismo que el dedo, sin saltar debajo de él, así se ve dónde queda
+  const arrastre = useRef<{ i: number; dx: number; dy: number } | null>(null);
+  const [lupa, setLupa] = useState<Punto | null>(null);
+  const [vista, setVista] = useState<string>(f.url);
 
   useEffect(() => {
     const el = caja.current!;
@@ -306,29 +358,77 @@ function Editor(p: { foto: Foto; alCambiar: (f: Foto) => void; alListo: (f: Foto
     return () => ro.disconnect();
   }, [f.img.w, f.img.h]);
 
+  // la foto se muestra con el filtro elegido (mientras se calcula la primera vez, se ve la original)
+  useEffect(() => {
+    let vigente = true;
+    vistaDe(f).then((u) => vigente && setVista(u)).catch(() => vigente && setVista(f.url));
+    return () => { vigente = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [f.id, f.filtro]);
+
   const k = tam.w / f.img.w || 0;
 
-  function mover(e: React.PointerEvent) {
-    if (arrastre.current === null) return;
+  function punto(e: React.PointerEvent): Punto {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    const x = Math.min(f.img.w, Math.max(0, (e.clientX - r.left) / k));
-    const y = Math.min(f.img.h, Math.max(0, (e.clientY - r.top) / k));
-    const esquinas = f.esquinas.map((q, i) => (i === arrastre.current ? [x, y] : q)) as Punto[];
+    return [(e.clientX - r.left) / k, (e.clientY - r.top) / k];
+  }
+
+  function empezar(e: React.PointerEvent, i: number) {
+    e.preventDefault();
+    const foto = e.currentTarget.parentElement as HTMLElement;
+    foto.setPointerCapture(e.pointerId);
+    const r = foto.getBoundingClientRect();
+    const [px, py] = [(e.clientX - r.left) / k, (e.clientY - r.top) / k];
+    arrastre.current = { i, dx: f.esquinas[i][0] - px, dy: f.esquinas[i][1] - py };
+    setLupa(f.esquinas[i]);
+  }
+
+  function mover(e: React.PointerEvent) {
+    const a = arrastre.current;
+    if (!a) return;
+    const [px, py] = punto(e);
+    const x = Math.min(f.img.w, Math.max(0, px + a.dx));
+    const y = Math.min(f.img.h, Math.max(0, py + a.dy));
+    const esquinas = f.esquinas.map((q, i) => (i === a.i ? [x, y] : q)) as Punto[];
+    setLupa([x, y]);
     p.alCambiar({ ...f, esquinas });
+  }
+
+  function soltar() { arrastre.current = null; setLupa(null); }
+
+  const cambiadas = f.esquinas.some((q, i) => Math.abs(q[0] - f.auto[i][0]) > 1 || Math.abs(q[1] - f.auto[i][1]) > 1);
+
+  // la lupa va en la esquina de la foto opuesta al dedo, para que nunca quede tapada
+  let lupaEstilo: React.CSSProperties | undefined;
+  if (lupa && k) {
+    const [x, y] = [lupa[0] * k, lupa[1] * k];
+    const izq = x > tam.w / 2;
+    const arriba = y > tam.h * 0.4;
+    lupaEstilo = {
+      width: LADO_LUPA, height: LADO_LUPA,
+      left: izq ? 8 : tam.w - LADO_LUPA - 8,
+      top: arriba ? 8 : tam.h - LADO_LUPA - 8,
+      backgroundImage: `url("${vista}")`,
+      backgroundSize: `${tam.w * ZOOM_LUPA}px ${tam.h * ZOOM_LUPA}px`,
+      backgroundPosition: `${LADO_LUPA / 2 - x * ZOOM_LUPA}px ${LADO_LUPA / 2 - y * ZOOM_LUPA}px`,
+    };
   }
 
   return (
     <div className="editor">
-      <p className="editor__ayuda">{T("Ajustá las esquinas a la hoja.")}</p>
+      <p className="editor__ayuda">
+        {T("Ajustá las esquinas a la hoja.")}
+        {cambiadas && <> · <button type="button" className="enlace enlace--claro" onClick={() => p.alCambiar({ ...f, esquinas: f.auto })}>{T("Restablecer")}</button></>}
+      </p>
       <div className="editor__area" ref={caja}>
         <div
           className="editor__foto"
           style={{ width: tam.w, height: tam.h }}
           onPointerMove={mover}
-          onPointerUp={() => (arrastre.current = null)}
-          onPointerCancel={() => (arrastre.current = null)}
+          onPointerUp={soltar}
+          onPointerCancel={soltar}
         >
-          <img src={f.url} alt="" draggable={false} style={{ transform: `rotate(0deg)` }} />
+          <img src={vista} alt="" draggable={false} />
           <svg width={tam.w} height={tam.h}>
             <path
               d={`M0,0 H${tam.w} V${tam.h} H0 Z M${f.esquinas.map(([x, y]) => `${x * k},${y * k}`).join(" L")} Z`}
@@ -339,11 +439,12 @@ function Editor(p: { foto: Foto; alCambiar: (f: Foto) => void; alListo: (f: Foto
           {f.esquinas.map(([x, y], i) => (
             <span
               key={i}
-              className="editor__esquina"
+              className={"editor__esquina" + (arrastre.current?.i === i ? " editor__esquina--activa" : "")}
               style={{ left: x * k, top: y * k }}
-              onPointerDown={(e) => { e.preventDefault(); (e.currentTarget.parentElement as Element).setPointerCapture(e.pointerId); arrastre.current = i; }}
+              onPointerDown={(e) => empezar(e, i)}
             />
           ))}
+          {lupaEstilo && <div className="editor__lupa" style={lupaEstilo} aria-hidden />}
         </div>
       </div>
       <div className="editor__filtros" role="radiogroup">

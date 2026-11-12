@@ -547,6 +547,17 @@ html.tema-oscuro {
 .editor__esquina { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; background: rgba(255, 255, 255, .95);
   border: 3px solid var(--rojo); box-shadow: 0 4px 12px rgba(0, 0, 0, .5); cursor: grab; touch-action: none; transition: transform .15s var(--rebote); }
 .editor__esquina:active { transform: scale(1.25); cursor: grabbing; }
+/* zona táctil más grande que el punto visible, para agarrar la esquina sin taparla con el dedo */
+.editor__esquina::before { content: ""; position: absolute; inset: -12px; border-radius: 50%; }
+.editor__esquina--activa { transform: scale(.8); background: transparent; box-shadow: 0 0 0 2px rgba(255, 255, 255, .9), 0 4px 12px rgba(0, 0, 0, .5); }
+/* lupa: muestra ampliada la zona de la esquina que se está moviendo, con una cruz en el punto exacto */
+.editor__lupa { position: absolute; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, .55);
+  background-repeat: no-repeat; background-color: #111; pointer-events: none; overflow: hidden; z-index: 2; }
+.editor__lupa::before, .editor__lupa::after { content: ""; position: absolute; background: var(--rojo); }
+.editor__lupa::before { left: 50%; top: 22%; bottom: 22%; width: 2px; margin-left: -1px; }
+.editor__lupa::after { top: 50%; left: 22%; right: 22%; height: 2px; margin-top: -1px; }
+.enlace--claro { border: 0; background: none; padding: 0; color: #fff; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .editor__esquina { transition: none; } }
 .editor__filtros { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 .muestra { width: 14px; height: 14px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, .5); }
 .muestra--original { background: linear-gradient(135deg, #c9a27a, #e8e2d6); }

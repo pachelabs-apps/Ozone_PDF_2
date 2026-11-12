@@ -418,6 +418,7 @@ const TEXTOS: Record<string, Fila> = {
   "Sacar foto": { en: "Take photo", de: "Foto aufnehmen", zh: "拍照", ja: "写真を撮る", ru: "Сделать фото" },
   "Elegir fotos": { en: "Choose photos", de: "Fotos auswählen", zh: "选择照片", ja: "写真を選ぶ", ru: "Выбрать фото" },
   "Sacá una foto de cada hoja o elegí fotos que ya tengas.": { en: "Take a photo of each page or choose photos you already have.", de: "Fotografiere jede Seite oder wähle vorhandene Fotos.", zh: "为每一页拍照，或选择已有的照片。", ja: "1 枚ずつ撮影するか、手持ちの写真を選んでね。", ru: "Сфотографируйте каждую страницу или выберите готовые фото." },
+  "Restablecer": { en: "Reset", de: "Zurücksetzen", zh: "恢复", ja: "元に戻す", ru: "Сбросить" },
   "Ajustá las esquinas a la hoja.": { en: "Drag the corners to the page edges.", de: "Zieh die Ecken an die Blattkanten.", zh: "把四个角拖到纸张边缘。", ja: "四隅を紙の角に合わせてね。", ru: "Перетащите углы к краям листа." },
   "Original": { en: "Original", de: "Original", zh: "原图", ja: "オリジナル", ru: "Оригинал" },
   "Mejorado": { en: "Enhanced", de: "Verbessert", zh: "增强", ja: "補正", ru: "Улучшенный" },

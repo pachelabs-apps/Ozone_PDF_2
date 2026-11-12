@@ -272,6 +272,8 @@ self.onmessage = (e: MessageEvent) => {
       img = filtrar(img, args.filtro);
       r = img;
     }
+    // vista previa del filtro sobre la foto entera (achicada), para elegirlo viendo el resultado
+    else if (op === "vista") r = filtrar(args.img, args.filtro);
     const tr = r && r.d ? [r.d.buffer] : [];
     (self as unknown as Worker).postMessage({ id, ok: true, r }, tr);
   } catch (err: any) {
