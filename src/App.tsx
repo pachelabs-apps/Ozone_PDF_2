@@ -19,6 +19,7 @@ import FirmaModal, { firmaGuardada, type Firma } from "./componentes/FirmaModal"
 import { protegerOriginal, abrirEnlace, origenInstalacion, paginaActualizaciones, abrirConDialogo, archivoInicial, alLlegarArchivo, desdeArchivo, guardarConDialogo, type Abierto } from "./archivos";
 import { T, IDIOMAS, idioma, cambiarIdioma, type Idioma } from "./i18n";
 import Labcin, { type EventoLabcin } from "./labcin/Labcin";
+import { marca } from "./marca";
 
 const COLORES: { id: string; css: string; rgb: number[] }[] = [
   { id: "rojo", css: "#D3261D", rgb: [0.83, 0.15, 0.11] },
@@ -569,7 +570,7 @@ export default function App() {
   function agradecer(texto: string) {
     let n = 0;
     try { n = Number(localStorage.getItem("ozone.terminados") || "0") + 1; localStorage.setItem("ozone.terminados", String(n)); } catch { /* nada */ }
-    if (n % 3 === 1) labcin(T(texto) + " " + T("Si te sirvió, podés invitarme un cafecito ☕"), "festejo",
+    if (marca.apoyo && n % 3 === 1) labcin(T(texto) + " " + T("Si te sirvió, podés invitarme un cafecito ☕"), "festejo",
       { texto: T("Invitar un cafecito"), fn: () => abrirEnlace("https://cafecito.app/pachelabs") });
     else labcin(texto, "festejo");
   }
@@ -840,12 +841,12 @@ export default function App() {
       <header className="barra">
         <div className="marca">
           <button type="button" className="marca__volver" onClick={() => cerrarDocumento()} disabled={!doc}
-            title={doc ? T("Volver al inicio") : undefined} aria-label={doc ? T("Volver al inicio") : "Ozone PDF"}>
-          <img className="marca__logo" src="/img/marca.png" alt="" width={34} height={34} />
+            title={doc ? T("Volver al inicio") : undefined} aria-label={doc ? T("Volver al inicio") : marca.nombre}>
+          <img className="marca__logo" src={marca.logo} alt="" width={34} height={34} />
           <div className="marca__texto">
-            <strong>Ozone PDF</strong>
+            <strong>{marca.nombre}</strong>
             <span className="marca__archivo" title={archivo?.nombre}>
-              {archivo ? archivo.nombre + (cambios ? " •" : "") : <>Pache<span className="marca__punto">.</span>Labs</>}
+              {archivo ? archivo.nombre + (cambios ? " •" : "") : marca.subtitulo ?? <>Pache<span className="marca__punto">.</span>Labs</>}
               {guardado.clave && <Lock size={12} className="marca__candado" aria-label={T("Al guardar, el PDF queda con contraseña.")} />}
               {seguridad?.firma && <BadgeCheck size={13} className="marca__candado" aria-label={T("Con firma digital")} />}
               {seguridad?.restringido && <ShieldAlert size={13} className="marca__candado" aria-label={T("Con restricciones")} />}
@@ -1300,9 +1301,9 @@ function Inicio({ alAbrir, alEscanear, alTarea, alActualizar }: { alAbrir: () =>
       <p className="inicio__sello"><ShieldCheck size={16} aria-hidden /> {T("Sin conexión · Nada sale de tu equipo")}{!celular && <> · <kbd>Ctrl</kbd>+<kbd>K</kbd> {T("para buscar")}</>}</p>
       <footer className="inicio__pie">
         <span>{T("Ozone PDF es gratis y de código abierto. Hecho por")} <strong>Nicolás Pacheco</strong> · <a href="https://pachelabs.net" onClick={(e) => { e.preventDefault(); abrirEnlace("https://pachelabs.net"); }}>Pache<span className="marca__punto">.</span>Labs</a> · {T("Argentina")}</span>
-        <a className="inicio__cafecito" href="https://cafecito.app/pachelabs" onClick={(e) => { e.preventDefault(); abrirEnlace("https://cafecito.app/pachelabs"); }}>
+        {marca.apoyo && <a className="inicio__cafecito" href="https://cafecito.app/pachelabs" onClick={(e) => { e.preventDefault(); abrirEnlace("https://cafecito.app/pachelabs"); }}>
           <Coffee size={16} aria-hidden /> {T("Invitame un cafecito")}
-        </a>
+        </a>}
         <button type="button" className="inicio__version" onClick={alActualizar} title={T("Buscar actualizaciones")}>
           <RefreshCw size={14} aria-hidden /> v{__VERSION__} · {T("Buscar actualizaciones")}
         </button>

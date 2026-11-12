@@ -434,7 +434,7 @@ function Editor(p: { foto: Foto; alCambiar: (f: Foto) => void; alListo: (f: Foto
               d={`M0,0 H${tam.w} V${tam.h} H0 Z M${f.esquinas.map(([x, y]) => `${x * k},${y * k}`).join(" L")} Z`}
               fill="rgba(14,15,18,.55)" fillRule="evenodd"
             />
-            <polygon points={f.esquinas.map(([x, y]) => `${x * k},${y * k}`).join(" ")} fill="rgba(211,38,29,.08)" stroke="#D3261D" strokeWidth={2.5} strokeLinejoin="round" />
+            <polygon points={f.esquinas.map(([x, y]) => `${x * k},${y * k}`).join(" ")} style={{ fill: "rgba(var(--rojo-rgb), .08)", stroke: "var(--rojo)" }} strokeWidth={2.5} strokeLinejoin="round" />
           </svg>
           {f.esquinas.map(([x, y], i) => (
             <span

@@ -1,0 +1,11 @@
+{
+  "nombre": "Ozone PDF",
+  "subtitulo": null,
+  "colores": {
+    "principal": "#D3261D",
+    "hover": "#8A120C",
+    "claro": "#FDE9E7",
+    "claroOscuro": "#3A1512"
+  },
+  "apoyo": true
+}

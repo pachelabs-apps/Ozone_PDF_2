@@ -10,9 +10,13 @@ const version = pkg.version;
 declare const process: { env: Record<string, string | undefined> };
 const host = process.env.TAURI_DEV_HOST;
 
+// marca de la versión (nombre, logo y colores): carpeta marcas/<OZONE_MARCA>, por defecto "ozone" (ver marcas/LEEME.md)
+const nombreMarca = (process.env.OZONE_MARCA || "ozone").replace(/[^a-z0-9_-]/gi, "");
+
 // MuPDF trae su motor en WebAssembly; se excluye del pre-empaquetado para que Vite lo copie tal cual.
 export default defineConfig({
   plugins: [react()],
+  resolve: { alias: { "@marca": `/marcas/${nombreMarca}` } },
   define: { __VERSION__: JSON.stringify(version) },
   clearScreen: false,
   server: {

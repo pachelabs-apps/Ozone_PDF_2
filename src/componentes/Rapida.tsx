@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowUp, ArrowDown, X, FilePlus2, CheckCircle2, ShieldAlert, BadgeCheck, Lock, FileText, Copy, Download, Info } from "lucide-react";
 import { T, idioma } from "../i18n";
+import { marca } from "../marca";
 import { IDIOMAS_OCR, ocrDeLaApp, leerTexto, capaDeTexto, alAvanzar, type IdiomaOcr } from "../ocr";
 import { prepararImagen } from "../imagenes";
 import { motorAparte, type Seguridad } from "../motor/motor";
@@ -423,9 +424,9 @@ export default function Rapida(p: {
             <button className="boton boton--suave boton--grande" onClick={() => { setResultado(null); setArchivos([]); }}>{T("Hacer otro")}</button>
             <button className="boton boton--suave boton--grande" onClick={p.alVolver}>{T("Volver")}</button>
           </div>
-          <p className="rapida__cafecito">{T("¿Te sirvió? Ozone PDF es gratis y lo hago en mis ratos libres.")}{" "}
+          {marca.apoyo && <p className="rapida__cafecito">{T("¿Te sirvió? Ozone PDF es gratis y lo hago en mis ratos libres.")}{" "}
             <a href="https://cafecito.app/pachelabs" onClick={(e) => { e.preventDefault(); abrirEnlace("https://cafecito.app/pachelabs"); }}>☕ {T("Invitame un cafecito")}</a>
-          </p>
+          </p>}
         </div>
       ) : (
         <div className="rapida__cuerpo">

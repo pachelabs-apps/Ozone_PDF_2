@@ -3,8 +3,10 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import { idioma } from "./i18n";
 import "./estilos.css";
+import { aplicarMarca } from "./marca";
 
 document.documentElement.lang = idioma();
+aplicarMarca();
 
 // En Android la app se dibuja detrás de las barras del sistema y el navegador interno no avisa
 // cuánto miden; la parte nativa lo deja en window.__ozoneBordes (en compu no existe y no pasa nada).
