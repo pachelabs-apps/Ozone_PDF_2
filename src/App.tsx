@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { registrar } from "./registro";
 import {
-  FolderOpen, Save, Undo2, MousePointer2, Highlighter, Underline, Strikethrough, Type, Square, FileType2, FilePenLine, Images, FileImage,
-  PenLine, Signature, EyeOff, Trash2, ZoomIn, ZoomOut, MoveHorizontal, ShieldCheck, Languages, Camera, Scaling, LayoutGrid, Lock, Accessibility, Search, Minimize2, Combine, Scissors, X, House, BadgeCheck, ShieldAlert, Files, ChevronDown, Stamp, ListOrdered, Coffee, RefreshCw, Sun, Moon, SunMoon, Settings, RotateCw, ArrowDownUp,
+  FolderOpen, Save, Undo2, Underline, EyeOff, Trash2, FileText, ZoomIn, ZoomOut, MoveHorizontal, Languages, Scaling, LayoutGrid, Lock, Accessibility, Search, X, House, BadgeCheck, ShieldAlert, Files, ChevronDown, Stamp, ListOrdered, RefreshCw, Sun, Moon, SunMoon, Settings, RotateCw, ArrowDownUp,
 } from "lucide-react";
 import Paleta, { type Comando } from "./componentes/Paleta";
 import AccesibilidadPanel from "./componentes/Accesibilidad";
@@ -16,55 +15,17 @@ import Pagina, { type Accion, type Herramienta, type Seleccion } from "./compone
 import Miniaturas from "./componentes/Miniaturas";
 import Carril from "./componentes/Carril";
 import FirmaModal, { firmaGuardada, type Firma } from "./componentes/FirmaModal";
-import { protegerOriginal, abrirEnlace, origenInstalacion, paginaActualizaciones, abrirConDialogo, archivoInicial, alLlegarArchivo, desdeArchivo, guardarConDialogo, type Abierto } from "./archivos";
+import { protegerOriginal, abrirEnlace, origenInstalacion, paginaActualizaciones, abrirConDialogo, archivoInicial, alLlegarArchivo, desdeArchivo, guardarConDialogo, guardarArchivo, releer, enApp, type Abierto } from "./archivos";
+import { textoDelRegistro, cantidadEnRegistro } from "./registro";
 import { T, IDIOMAS, idioma, cambiarIdioma, type Idioma } from "./i18n";
-import Labcin, { type EventoLabcin } from "./labcin/Labcin";
-import { marca } from "./marca";
-
-const COLORES: { id: string; css: string; rgb: number[] }[] = [
-  { id: "rojo", css: "#D3261D", rgb: [0.83, 0.15, 0.11] },
-  { id: "azul", css: "#1F5FD1", rgb: [0.12, 0.37, 0.82] },
-  { id: "negro", css: "#1B1C20", rgb: [0.1, 0.1, 0.12] },
-  { id: "verde", css: "#1E8A4C", rgb: [0.12, 0.54, 0.3] },
-  { id: "amarillo", css: "#F2C200", rgb: [1, 0.82, 0] },
-];
-const COLOR_RESALTE = [1, 0.85, 0.1];
-
-type Paso =
-  | { tipo: "crear"; pagina: number; id: number }
-  | { tipo: "mover"; pagina: number; id: number; dx: number; dy: number }
-  | { tipo: "ajustar"; pagina: number; id: number; r: Rect }
-  | { tipo: "texto"; pagina: number; id: number; previo: string }
-  | { tipo: "estiloTexto"; pagina: number; id: number; tam: number; color: number[] }
-  | { tipo: "textoBorrado"; pagina: number; r: Rect; texto: string; tam: number; color: number[] }
-  | { tipo: "estructura" };
-
-const HERRAMIENTAS: { id: Herramienta; icono: typeof Type; nombre: string; ayuda: string }[] = [
-  { id: "seleccionar", icono: MousePointer2, nombre: "Seleccionar", ayuda: "Tocá una anotación para moverla o borrarla." },
-  { id: "resaltar", icono: Highlighter, nombre: "Resaltar", ayuda: "Arrastrá sobre el texto para resaltarlo." },
-  { id: "subrayar", icono: Underline, nombre: "Subrayar", ayuda: "Arrastrá sobre el texto para subrayarlo." },
-  { id: "tachar", icono: Strikethrough, nombre: "Tachar", ayuda: "Arrastrá sobre el texto para tacharlo." },
-  { id: "texto", icono: Type, nombre: "Texto", ayuda: "Tocá donde querés escribir. Para cambiar un texto, tocalo; para moverlo, arrastralo." },
-  { id: "recuadro", icono: Square, nombre: "Recuadro", ayuda: "Arrastrá para dibujar un recuadro." },
-  { id: "dibujar", icono: PenLine, nombre: "Dibujar", ayuda: "Dibujá a mano alzada sobre la página." },
-  { id: "firma", icono: Signature, nombre: "Firmar", ayuda: "Tocá donde va la firma." },
-  { id: "censurar", icono: EyeOff, nombre: "Censurar", ayuda: "Marcá lo que querés ocultar. Se borra de verdad al guardar." },
-];
-
-// Tip que da Labcin la primera vez que se elige cada herramienta.
-const TIP_HERRAMIENTA: Partial<Record<Herramienta, string>> = {
-  seleccionar: "Tocá una anotación para moverla. Con Supr la borrás.",
-  resaltar: "Arrastrá sobre el texto como si lo seleccionaras. Si no marca nada, puede ser un PDF escaneado.",
-  subrayar: "Arrastrá sobre el texto como si lo seleccionaras. Si no marca nada, puede ser un PDF escaneado.",
-  tachar: "Arrastrá sobre el texto como si lo seleccionaras. Si no marca nada, puede ser un PDF escaneado.",
-  texto: "Escribí y tocá afuera para terminar. Ctrl+Enter también sirve.",
-  recuadro: "Ideal para destacar una zona. El color lo elegís en la barra.",
-  dibujar: "Perfecto para un círculo o una flecha rápida.",
-  firma: "Tu firma queda guardada solo en este equipo. Después de ponerla, la agrandás desde la esquina.",
-  censurar: "Ojo: la censura borra de verdad lo que está debajo al guardar. Ideal para DNI, CBU o direcciones.",
-};
-
-const CON_COLOR = new Set<Herramienta>(["subrayar", "tachar", "texto", "recuadro", "dibujar"]);
+import Labcin, { type EventoLabcin, textosAsistente } from "./labcin/Labcin";
+import { marca, esOrganismo } from "./marca";
+import Inicio from "./componentes/Inicio";
+import ModalClave from "./componentes/ModalClave";
+import { usePellizco } from "./usePellizco";
+import { COLORES, COLOR_RESALTE, HERRAMIENTAS, TIP_HERRAMIENTA, CON_COLOR, GRANDE } from "./app/editor";
+import { type Paso, deshacerPaso, sinAnotacion } from "./app/historial";
+import { atajo, type EstadoAtajos } from "./app/atajos";
 
 export default function App() {
   const [, refrescarIdioma] = useState(idioma());
@@ -89,6 +50,11 @@ export default function App() {
   const [menuPaginas, setMenuPaginas] = useState(false);
   const [rapida, setRapida] = useState<{ id: IdHerramienta; inicial: Abierto | null } | null>(null);
   const datosAbiertos = useRef<ArrayBuffer | null>(null); // el PDF tal como se abrió (para las herramientas rápidas)
+  // con PDF muy pesados no se guarda esa copia en memoria: se relee del disco desde acá cuando hace falta
+  const rutaParaReleer = useRef<string | undefined>(undefined);
+  const guardando = useRef(false); // para que Ctrl+S apretado dos veces no guarde dos veces
+  const abriendo = useRef(false);  // lo mismo con Ctrl+O
+  const avisoSinDeshacer = useRef(false);
   const [tema, setTema] = useState<Tema>(leerTema);
   function cambiarTema(t?: Tema) {
     const nuevo = t || (tema === "claro" ? "oscuro" : tema === "oscuro" ? "auto" : "claro");
@@ -108,54 +74,13 @@ export default function App() {
   const [intro, setIntro] = useState(() => !window.matchMedia("(prefers-reduced-motion: reduce)").matches && !leerA11y().movimiento);
   useEffect(() => {
     if (!intro) return;
-    const t = setTimeout(() => setIntro(false), 2750);
+    // con sigla de organismo la presentación dura más: la sigla gira, se vuelve el logo y después sube el nombre
+    const t = setTimeout(() => setIntro(false), esOrganismo(marca) && marca.sigla ? 4200 : 2750);
     return () => clearTimeout(t);
   }, [intro]);
   const vista = useRef<HTMLDivElement>(null);
 
-  // Zoom con dos dedos (celular o tablet): pellizcar sobre el PDF acerca o aleja, y el punto
-  // entre los dedos queda quieto en la pantalla.
-  useEffect(() => {
-    const v = vista.current;
-    if (!v) return;
-    let inicio = 0, zoomInicio = 1, ultimo = 1, cuadro = 0, px = 0, py = 0;
-    const distancia = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-    const empezar = (e: TouchEvent) => {
-      if (e.touches.length !== 2 || !v.querySelector(".pagina")) return;
-      inicio = distancia(e.touches) || 1;
-      zoomInicio = ultimo = zoomRef.current;
-      const r = v.getBoundingClientRect();
-      px = (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left;
-      py = (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top;
-    };
-    const mover = (e: TouchEvent) => {
-      if (!inicio || e.touches.length !== 2) return;
-      e.preventDefault();
-      const z = Math.min(5, Math.max(0.2, (zoomInicio * distancia(e.touches)) / inicio));
-      cancelAnimationFrame(cuadro);
-      cuadro = requestAnimationFrame(() => {
-        const f = z / ultimo;
-        if (Math.abs(f - 1) < 0.004) return;
-        ultimo = z;
-        const x = v.scrollLeft + px, y = v.scrollTop + py;
-        flushSync(() => setZoom(z));
-        v.scrollLeft = x * f - px;
-        v.scrollTop = y * f - py;
-      });
-    };
-    const terminar = (e: TouchEvent) => { if (e.touches.length < 2) inicio = 0; };
-    v.addEventListener("touchstart", empezar, { passive: true });
-    v.addEventListener("touchmove", mover, { passive: false });
-    v.addEventListener("touchend", terminar);
-    v.addEventListener("touchcancel", terminar);
-    return () => {
-      cancelAnimationFrame(cuadro);
-      v.removeEventListener("touchstart", empezar);
-      v.removeEventListener("touchmove", mover);
-      v.removeEventListener("touchend", terminar);
-      v.removeEventListener("touchcancel", terminar);
-    };
-  }, []);
+  usePellizco(vista, zoomRef, setZoom);
   const [eventoLabcin, setEventoLabcin] = useState<EventoLabcin | null>(null);
   const tipsDados = useRef(new Set<string>());
   const labcin = useCallback((texto: string, tipo?: EventoLabcin["tipo"], accion?: EventoLabcin["accion"]) => {
@@ -190,17 +115,22 @@ export default function App() {
     setZoom(limitar ? Math.min(z, 1.35) : z);
   }
 
-  async function cargar(a: Abierto | null) {
+  async function cargar(a: Abierto | null, sinPreguntar = false) {
     if (!a) return;
-    if (cambios && !window.confirm(T("Hay cambios sin guardar. ¿Abrir otro archivo igual?"))) return;
+    if (!sinPreguntar && cambios && !window.confirm(T("Hay cambios sin guardar. ¿Abrir otro archivo igual?"))) return;
     setOcupado(true);
     const tamano = a.datos.byteLength;
-    const copia = a.datos.slice(0); // copia: el original se le pasa al motor
+    // copia para las herramientas rápidas (el original se le pasa al motor). Si el PDF es muy pesado
+    // y está en el disco, no se copia: se relee cuando haga falta (son cientos de MB menos en memoria)
+    const releible = enApp && !!a.ruta && !a.ruta.startsWith("content://") && tamano > GRANDE;
+    const copia = releible ? null : a.datos.slice(0);
     try {
       const r = await motor.abrir(a.datos);
       // recién ahora: si el archivo estaba roto, el PDF que ya estaba abierto sigue como estaba
       tamanoAbierto.current = tamano;
       datosAbiertos.current = copia;
+      rutaParaReleer.current = releible ? a.ruta : undefined;
+      avisoSinDeshacer.current = false;
       rutaAbierta.current = a.ruta;
       setArchivo({ nombre: a.nombre, ruta: a.ruta });
       reiniciar();
@@ -208,11 +138,27 @@ export default function App() {
         setDoc(null);
         setPidiendoClave({});
       } else listo(r);
-    } catch {
-      avisar(T("No se pudo abrir el archivo. Verificá que sea un PDF válido."), "error");
+    } catch (e) {
+      registrar("cargar", e);
+      avisar(String((e as Error)?.message).includes("MEMORIA")
+        ? T("Este PDF necesita más memoria de la que tiene disponible el equipo. Cerrá otros programas y probá de nuevo.")
+        : T("No se pudo abrir el archivo. Verificá que sea un PDF válido."), "error");
     } finally {
       setOcupado(false);
     }
+  }
+
+  // El PDF abierto tal como está en el disco (o en la copia en memoria), para las herramientas rápidas.
+  async function datosDelAbierto(): Promise<ArrayBuffer | null> {
+    if (datosAbiertos.current) return datosAbiertos.current.slice(0);
+    if (rutaParaReleer.current) return releer(rutaParaReleer.current);
+    return null;
+  }
+
+  function abrirDialogo() {
+    if (abriendo.current) return;
+    abriendo.current = true;
+    abrirConDialogo().then((a) => cargar(a)).catch((e) => registrar("abrir", e)).finally(() => { abriendo.current = false; });
   }  const cargarRef = useRef(cargar); // para los avisos que llegan después (archivo compartido desde otra app)
   cargarRef.current = cargar;
 
@@ -259,6 +205,10 @@ export default function App() {
           { texto: T("Ver opciones"), fn: () => setMenuPaginas(true) }), 7000);
       }
     }).catch(() => {});
+    motor.campos(0).then((c) => {
+      if (c.some((x) => !x.soloLectura && x.tipo !== "firma" && x.tipo !== "boton"))
+        setTimeout(() => labcin("Este PDF tiene campos para completar: tocá uno y escribí. Con Tab pasás al siguiente."), 1500);
+    }).catch(() => {});
     if (!tipsDados.current.has("abrir")) {
       tipsDados.current.add("abrir");
       const celular = window.matchMedia("(max-width: 760px)").matches;
@@ -296,6 +246,30 @@ export default function App() {
     setAnots((a) => ({ ...a, [pagina]: lista }));
     setVersiones((v) => ({ ...v, [pagina]: (v[pagina] || 0) + 1 }));
   }, []);
+
+  // campos de formulario: escribir en uno o elegir de una lista, y marcar casillas o radios
+  async function completarCampo(pagina: number, i: number, valor: string) {
+    try {
+      const r = await motor.completarCampo(pagina, i, valor);
+      setHistorial((h) => [...h, { tipo: "campo", pagina, i, previo: r.previo }]);
+      setCambios(true);
+      await recargar(pagina);
+    } catch (e) {
+      registrar("completarCampo", e);
+      avisar(T("No se pudo completar ese campo."), "error");
+    }
+  }
+  async function alternarCampo(pagina: number, i: number) {
+    try {
+      const r = await motor.alternarCampo(pagina, i);
+      setHistorial((h) => [...h, { tipo: "alternar", pagina, i: r.deshacer }]);
+      setCambios(true);
+      await recargar(pagina);
+    } catch (e) {
+      registrar("alternarCampo", e);
+      avisar(T("No se pudo completar ese campo."), "error");
+    }
+  }
 
   const alVer = useCallback((i: number, visible: boolean) => {
     if (visible) {
@@ -364,7 +338,7 @@ export default function App() {
       // pero la herramienta sigue activa para seguir dibujando
       if (creada && (accion.tipo === "dibujar" || accion.tipo === "recuadro")) setSeleccion({ pagina, id: creada.id });
     } catch (e) {
-      console.error(e);
+      registrar("ejecutar", e);
     }
   }
 
@@ -401,7 +375,7 @@ export default function App() {
         }
         setCambios(true);
         await recargar(t.pagina);
-      } catch (e) { console.error(e); }
+      } catch (e) { registrar("terminarTexto", e); }
       return;
     }
     if (!t || !texto) return;
@@ -418,25 +392,15 @@ export default function App() {
     const paso = historial[historial.length - 1];
     if (!paso) return;
     setHistorial((h) => h.slice(0, -1));
-    if (paso.tipo === "estructura") {
-      try {
-        const info = await motor.restaurar();
-        setAnots({}); setSeleccion(null);
-        setVersiones((v) => Object.fromEntries(info.paginas.map((_, i) => [i, (v[i] || 0) + 1])));
-        setDoc(info);
-      } catch { /* nada que deshacer */ }
-      return;
-    }
-    try {
-      if (paso.tipo === "crear") await motor.borrar(paso.pagina, paso.id);
-      if (paso.tipo === "mover") await motor.mover(paso.pagina, paso.id, -paso.dx, -paso.dy);
-      if (paso.tipo === "ajustar") await motor.ajustar(paso.pagina, paso.id, paso.r);
-      if (paso.tipo === "texto") await motor.editarTexto(paso.pagina, paso.id, paso.previo);
-      if (paso.tipo === "estiloTexto") await motor.estiloTexto(paso.pagina, paso.id, paso.tam, paso.color);
-      if (paso.tipo === "textoBorrado") await motor.texto(paso.pagina, paso.r[0], paso.r[1], paso.texto, paso.tam, paso.color);
-    } catch { /* la anotación ya no existe */ }
+    const r = await deshacerPaso(paso, motor);
+    if (!r) return;
     setSeleccion(null);
-    await recargar((paso as { pagina: number }).pagina);
+    if (r.tipo === "documento") {
+      const info = r.info;
+      setAnots({});
+      setVersiones((v) => Object.fromEntries(info.paginas.map((_, i) => [i, (v[i] || 0) + 1])));
+      setDoc(info);
+    } else await recargar(r.pagina);
   }
 
   async function borrarSeleccion() {
@@ -444,7 +408,7 @@ export default function App() {
     const s = seleccion;
     setSeleccion(null);
     await motor.borrar(s.pagina, s.id);
-    setHistorial((h) => h.filter((p) => p.tipo === "estructura" || p.tipo === "textoBorrado" || !(p.pagina === s.pagina && p.id === s.id)));
+    setHistorial((h) => sinAnotacion(h, s.pagina, s.id));
     setCambios(true);
     await recargar(s.pagina);
   }
@@ -453,7 +417,13 @@ export default function App() {
   // Se guarda una copia antes de un cambio grande, para poder deshacerlo.
   async function preparar() {
     if (!doc) return;
-    try { await motor.instantanea(); setHistorial((h) => [...h, { tipo: "estructura" }]); } catch { /* sin copia */ }
+    try {
+      if (await motor.instantanea()) setHistorial((h) => [...h, { tipo: "estructura" }]);
+      else if (!avisoSinDeshacer.current) {
+        avisoSinDeshacer.current = true;
+        avisar(T("Este PDF es muy pesado: los cambios de páginas no se pueden deshacer con Ctrl+Z. Si dudás, guardá una copia antes."));
+      }
+    } catch (e) { registrar("preparar", e); }
   }
 
   function docCambio(info: InfoDoc, nombreNuevo?: string) {
@@ -472,7 +442,7 @@ export default function App() {
   async function operarPagina(f: () => Promise<InfoDoc>) {
     if (bloqueado()) return;
     try { await preparar(); docCambio(await f()); }
-    catch (e) { console.error(e); avisar(T("Algo salió mal. Probá de nuevo."), "error"); }
+    catch (e) { registrar("operarPagina", e); avisar(T("Algo salió mal. Probá de nuevo."), "error"); }
   }
 
   // ---------- tareas: "¿Qué querés hacer?" y el buscador ----------
@@ -517,7 +487,7 @@ export default function App() {
         accion: () => (h.grupo === "rapida" ? abrirRapida(h.id) : h.id === "ajustar" ? (bloqueado() || setAjustando(true))
           : conDocumento(() => setPanel({ inicial: h.id }))) });
     lista.push(
-      { id: "abrir", titulo: T("Abrir"), icono: FolderOpen, palabras: "pdf archivo", accion: () => abrirConDialogo().then(cargar) },
+      { id: "abrir", titulo: T("Abrir"), icono: FolderOpen, palabras: "pdf archivo", accion: () => abrirDialogo() },
       { id: "tema-claro", titulo: T("Tema claro"), icono: Sun, palabras: "modo blanco dia luz apariencia", accion: () => cambiarTema("claro") },
       { id: "tema-oscuro", titulo: T("Tema oscuro"), icono: Moon, palabras: "modo negro noche dark apariencia", accion: () => cambiarTema("oscuro") },
       { id: "tema-auto", titulo: T("Tema automático"), desc: T("Igual que el sistema"), icono: SunMoon, palabras: "modo sistema apariencia", accion: () => cambiarTema("auto") },
@@ -525,6 +495,7 @@ export default function App() {
       { id: "cerrar", titulo: T("Cerrar PDF"), desc: T("Volver al inicio"), icono: House, palabras: "salir menu inicio volver atras", deshabilitado: !doc, accion: () => cerrarDocumento() },
       { id: "guardar", titulo: T("Guardar"), icono: Save, palabras: "descargar exportar", deshabilitado: !doc, accion: () => guardar() },
       { id: "deshacer", titulo: T("Deshacer"), icono: Undo2, palabras: "volver atras", deshabilitado: !historial.length, accion: deshacer },
+      { id: "registro", titulo: T("Exportar registro de errores"), desc: T("Para mandárselo a soporte ({n} anotados)", { n: cantidadEnRegistro() }), icono: FileText, palabras: "error errores soporte log problema reporte", accion: () => { guardarArchivo(new TextEncoder().encode(textoDelRegistro()), `Ozone PDF - registro ${new Date().toISOString().slice(0, 10)}.txt`).catch((e) => registrar("registro", e)); } },
       { id: "a11y", titulo: T("Accesibilidad"), icono: Accessibility, palabras: "letra grande contraste voz movimiento", accion: () => setPanelA11y(true) },
     );
     return lista;
@@ -550,7 +521,7 @@ export default function App() {
         requestAnimationFrame(() => ajustarAncho(info));
       } else avisar(T("Las páginas ya tenían ese tamaño."));
     } catch (e) {
-      console.error(e);
+      registrar("ajustarPaginas", e);
       avisar(T("No se pudo guardar."), "error");
     } finally {
       setOcupado(false);
@@ -597,9 +568,10 @@ export default function App() {
       // con zonas para censurar sin aplicar, la copia saldría con los datos debajo: primero hay que guardar
       if (await motor.censurasPendientes().catch(() => 0) > 0) { avisar(T("Primero guardá el PDF para que se aplique la censura."), "error"); return; }
       try {
-        const datos = !cambios && datosAbiertos.current ? datosAbiertos.current.slice(0) : (await motor.guardar(claveOriginal.current ? { clave: claveOriginal.current } : {})).datos.slice().buffer;
+        const guardados = !cambios ? await datosDelAbierto() : null;
+        const datos = guardados ?? (await motor.guardar(claveOriginal.current ? { clave: claveOriginal.current } : {})).datos.slice().buffer;
         inicial = { nombre: archivo.nombre, datos, ruta: archivo.ruta, clave: claveOriginal.current || undefined };
-      } catch { /* sin PDF de partida */ }
+      } catch (e) { registrar("abrirRapida", e); }
     }
     setPanel(null); setMenuPaginas(false);
     setRapida({ id, inicial });
@@ -629,7 +601,7 @@ export default function App() {
           }
           avisar(T("Listo: el texto del escaneo se puede buscar y copiar."), "ok");
         } catch (e) {
-          console.error(e);
+          registrar("crearDesdeEscaneo", e);
           avisar(T("No se pudo reconocer el texto, pero el PDF se creó igual."), "error");
         }
       }
@@ -645,7 +617,7 @@ export default function App() {
         setCambios(true);
       }
     } catch (e) {
-      console.error(e);
+      registrar("crearDesdeEscaneo", e);
       avisar(T("No se pudo guardar."), "error");
     } finally {
       setOcupado(false);
@@ -653,7 +625,14 @@ export default function App() {
   }
 
   // ---------- guardar ----------
+  // Ctrl+S apretado dos veces seguidas no abre dos ventanas de guardar
   async function guardar(censurarYa = false) {
+    if (guardando.current) return;
+    guardando.current = true;
+    try { await guardarAhora(censurarYa); } finally { guardando.current = false; }
+  }
+
+  async function guardarAhora(censurarYa: boolean) {
     if (!doc || !archivo) return;
     if (bloqueado()) { cerrarDespues.current = false; return; }
     const pendientes = await motor.censurasPendientes().catch(() => -1);
@@ -672,12 +651,14 @@ export default function App() {
       // si se abrió con contraseña y no se pidió quitarla, se vuelve a guardar con la misma
       const opciones = guardado.clave || guardado.quitarClave || !claveOriginal.current ? guardado : { clave: claveOriginal.current };
       const { datos } = await motor.guardar(opciones);
-      const copia = datos.slice().buffer;
-      const ok = await guardarConDialogo(datos, archivo.nombre, archivo.ruta);
-      if (ok) {
-        // lo guardado pasa a ser "el PDF abierto": las herramientas rápidas parten de acá (con la censura aplicada)
-        datosAbiertos.current = copia;
-        tamanoAbierto.current = copia.byteLength;
+      const donde = await guardarConDialogo(datos, archivo.nombre, archivo.ruta);
+      if (donde !== false) {
+        // lo guardado pasa a ser "el PDF abierto": las herramientas rápidas parten de acá (con la censura aplicada).
+        // Si es muy pesado, no se copia en memoria: se relee del archivo recién guardado.
+        const releible = enApp && datos.length > GRANDE && !donde.startsWith("content://");
+        datosAbiertos.current = releible ? null : datos.slice().buffer;
+        rutaParaReleer.current = releible ? donde : undefined;
+        tamanoAbierto.current = datos.length;
         setCambios(false);
         avisar(T("Guardado ✓"), "ok");
         if (cerrarDespues.current) { cerrarDespues.current = false; cerrarDocumento(true); }
@@ -685,7 +666,7 @@ export default function App() {
       } else cerrarDespues.current = false;
     } catch (e) {
       cerrarDespues.current = false;
-      console.error(e);
+      registrar("guardar", e);
       avisar(T("No se pudo guardar."), "error");
     } finally {
       setOcupado(false);
@@ -708,11 +689,35 @@ export default function App() {
     // si ya se abrió un PDF (por ejemplo con "Abrir con…"), saluda sin pedir que abras uno
     const t = setTimeout(() => labcin(tipsDados.current.has("abrir")
       ? "Elegí una herramienta de arriba. Si te equivocás, Ctrl+Z deshace."
-      : "¡Hola, soy Labcin! Abrí un PDF y te voy dando tips.", "saludo",
+      : marca.asistente ? textosAsistente(marca.asistente).hola : "", "saludo",
       { texto: T("Opciones de accesibilidad"), fn: () => setPanelA11y(true) }), intro && !a11y.movimiento ? 2900 : 900);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [labcin]);
+
+  // Si el motor se cayó (por ejemplo, sin memoria con un expediente enorme), arranca de nuevo vacío:
+  // se vuelve a abrir la última versión guardada del PDF y se avisa que los cambios sin guardar se perdieron.
+  const archivoActual = useRef(archivo);
+  archivoActual.current = archivo;
+  useEffect(() => motor.alReiniciarse(async (motivo) => {
+    registrar("motor", motivo);
+    const a = archivoActual.current;
+    const texto = motivo === "MEMORIA"
+      ? T("Este PDF necesitó más memoria de la que tiene el equipo y Ozone se tuvo que reiniciar.")
+      : T("Ozone tuvo un problema y se reinició.");
+    let datos: ArrayBuffer | null = null;
+    try { datos = await datosDelAbiertoRef.current(); } catch (e) { registrar("motor", e); }
+    if (a && datos) {
+      avisar(texto + " " + T("Volví a abrir la última versión guardada; los cambios sin guardar se perdieron."), "error");
+      cargarRef.current({ nombre: a.nombre, ruta: a.ruta, datos }, true);
+    } else {
+      avisar(texto + " " + T("Volvé a abrir el PDF."), "error");
+      setDoc(null); setArchivo(null);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), []);
+  const datosDelAbiertoRef = useRef(datosDelAbierto);
+  datosDelAbiertoRef.current = datosDelAbierto;
 
   // abrir el PDF con el que se lanzó la app ("Abrir con… Ozone PDF")
   useEffect(() => {
@@ -725,27 +730,28 @@ export default function App() {
   // ---------- atajos de teclado ----------
   useEffect(() => {
     function tecla(e: KeyboardEvent) {
-      const escribiendo = (e.target as HTMLElement)?.closest("textarea, input");
-      const mod = e.ctrlKey || e.metaKey;
-      if (e.altKey && !mod && e.key.toLowerCase() === "a") { e.preventDefault(); setPanelA11y((v) => !v); }
-      else if (mod && e.key.toLowerCase() === "k") { e.preventDefault(); setPaleta((v) => !v); }
-      else if (mod && e.key.toLowerCase() === "o") { e.preventDefault(); abrirConDialogo().then(cargar); }
-      else if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); guardar(); }
-      else if (mod && e.key.toLowerCase() === "w" && doc) { e.preventDefault(); cerrarDocumento(); }
-      else if (escribiendo) return;
-      // en una herramienta rápida el editor está oculto: deshacer o borrar ahí cambiaría el PDF sin que se vea
-      else if (rapida && e.key !== "Escape") return;
-      else if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); deshacer(); }
-      else if ((e.key === "Delete" || e.key === "Backspace") && seleccion) { e.preventDefault(); borrarSeleccion(); }
-      else if (e.key === "Escape") {
-        if (ajustes) setAjustes(false);
-        else if (menuPaginas) setMenuPaginas(false);
-        else if (rapida && !panel && !panelA11y) { if (!ocupado) setRapida(null); } // mientras trabaja, no se sale
-        else if (panel || panelA11y || ajustando || confirmarCensura !== null) { setPanel(null); setPanelA11y(false); setAjustando(false); setConfirmarCensura(null); }
-        else { setSeleccion(null); setHerramienta("seleccionar"); }
+      const r = atajo(
+        { key: e.key, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey, escribiendo: !!(e.target as HTMLElement)?.closest?.("textarea, input") },
+        { hayDocumento: !!doc, enRapida: !!rapida, rapidaOcupada: ocupado, haySeleccion: !!seleccion, ajustes, menuPaginas, panel: !!panel, panelA11y, ajustando, confirmandoCensura: confirmarCensura !== null } satisfies EstadoAtajos,
+      );
+      if (!r) return;
+      if (r.prevenir) e.preventDefault();
+      switch (r.accion) {
+        case "accesibilidad": setPanelA11y((v) => !v); break;
+        case "paleta": setPaleta((v) => !v); break;
+        case "abrir": abrirDialogo(); break;
+        case "guardar": guardar(); break;
+        case "cerrar": cerrarDocumento(); break;
+        case "deshacer": deshacer(); break;
+        case "borrarSeleccion": borrarSeleccion(); break;
+        case "acercar": setZoom((z) => Math.min(z * 1.2, 5)); break;
+        case "alejar": setZoom((z) => Math.max(z / 1.2, 0.2)); break;
+        case "cerrarAjustes": setAjustes(false); break;
+        case "cerrarMenuPaginas": setMenuPaginas(false); break;
+        case "salirRapida": setRapida(null); break;
+        case "cerrarPaneles": setPanel(null); setPanelA11y(false); setAjustando(false); setConfirmarCensura(null); break;
+        case "soltar": setSeleccion(null); setHerramienta("seleccionar"); break;
       }
-      else if (mod && (e.key === "+" || e.key === "=")) { e.preventDefault(); setZoom((z) => Math.min(z * 1.2, 5)); }
-      else if (mod && e.key === "-") { e.preventDefault(); setZoom((z) => Math.max(z / 1.2, 0.2)); }
     }
     window.addEventListener("keydown", tecla);
     return () => window.removeEventListener("keydown", tecla);
@@ -821,7 +827,7 @@ export default function App() {
       setHistorial((h) => [...h, { tipo: "estiloTexto", pagina: seleccion.pagina, id: textoSel.id, ...previo }]);
       setCambios(true);
       await recargar(seleccion.pagina);
-    } catch (e) { console.error(e); }
+    } catch (e) { registrar("cambiarEstiloTexto", e); }
   }
   const mismoColor = (a?: number[], b?: number[]) => !!a && !!b && a.slice(0, 3).every((v, i) => Math.abs(v - b[i]) < 0.03);
 
@@ -842,7 +848,7 @@ export default function App() {
         <div className="marca">
           <button type="button" className="marca__volver" onClick={() => cerrarDocumento()} disabled={!doc}
             title={doc ? T("Volver al inicio") : undefined} aria-label={doc ? T("Volver al inicio") : marca.nombre}>
-          <img className="marca__logo" src={marca.logo} alt="" width={34} height={34} />
+          <img className="marca__logo" src={marca.logoClaro} alt="" width={34} height={34} />
           <div className="marca__texto">
             <strong>{marca.nombre}</strong>
             <span className="marca__archivo" title={archivo?.nombre}>
@@ -888,7 +894,7 @@ export default function App() {
           <button className="boton boton--suave" onClick={() => setPanel({ inicial: null })} title={T("Herramientas")} aria-label={T("Herramientas")}>
             <LayoutGrid size={18} aria-hidden /> <span>{T("Herramientas")}</span>
           </button>
-          <button className="boton boton--suave" onClick={() => abrirConDialogo().then(cargar)} title={T("Abrir")} aria-label={T("Abrir")}>
+          <button className="boton boton--suave" onClick={() => abrirDialogo()} title={T("Abrir")} aria-label={T("Abrir")}>
             <FolderOpen size={18} aria-hidden /> <span>{T("Abrir")}</span>
           </button>
           <button className="boton boton--primario" onClick={() => guardar()} disabled={!doc || ocupado} title={T("Guardar")} aria-label={T("Guardar")}>
@@ -1086,12 +1092,14 @@ export default function App() {
                   alSeleccionar={setSeleccion}
                   alTerminarTexto={terminarTexto}
                   alEditarTexto={(a) => editarTexto(i, a)}
+                  alCompletarCampo={(c, v) => completarCampo(i, c, v)}
+                  alAlternarCampo={(c) => alternarCampo(i, c)}
                 />
               ))}
               <p className="pie-vista">{T("Página {n} de {total}", { n: actual + 1, total: doc.paginas.length })}</p>
             </>
           ) : (
-            <Inicio alAbrir={() => abrirConDialogo().then(cargar)} alEscanear={abrirEscaner} alTarea={tarea} alActualizar={buscarActualizaciones} />
+            <Inicio alAbrir={() => abrirDialogo()} alEscanear={abrirEscaner} alTarea={tarea} alActualizar={buscarActualizaciones} />
           )}
         </div>
       </main>
@@ -1207,10 +1215,23 @@ export default function App() {
       {paleta && <Paleta comandos={comandos()} alCerrar={() => setPaleta(false)} />}
       {panelA11y && <AccesibilidadPanel valor={a11y} alCambiar={cambiarA11y} alCerrar={() => setPanelA11y(false)} />}
 
-      <Labcin evento={eventoLabcin} voz={a11y.voz} />
+      {marca.asistente && <Labcin evento={eventoLabcin} voz={a11y.voz} asistente={marca.asistente} />}
 
       {intro && (
-        <div className="intro" aria-hidden onClick={() => setIntro(false)}>
+        <div className={"intro" + (esOrganismo(marca) && marca.sigla ? " intro--sigla" : "")} aria-hidden onClick={() => setIntro(false)}>
+          {esOrganismo(marca) ? (
+            // versión de un organismo: su logo y su nombre al frente; Ozone PDF y Pache Labs, chico
+            <div className="intro__marca intro__marca--organismo">
+              {marca.sigla ? (
+                <div className="intro__giro">
+                  <span className="intro__sigla">{marca.sigla}</span>
+                  <img className="intro__logo" src={marca.logoClaro} alt="" width={120} height={120} />
+                </div>
+              ) : <img className="intro__logo" src={marca.logoClaro} alt="" width={120} height={120} />}
+              <p className="intro__nombre">{marca.subtitulo}</p>
+              <p className="intro__de">{marca.nombre} · {T("Desarrollado por")} Pache Labs</p>
+            </div>
+          ) : (
           <div className="intro__marca">
             <div className="intro__frasco">
               <img src="/img/intro-avatar-solo.png" alt="" width={140} height={140} />
@@ -1220,6 +1241,7 @@ export default function App() {
             <p className="intro__nombre">Ozone<span>.</span>PDF</p>
             <p className="intro__de">Pache Labs</p>
           </div>
+          )}
         </div>
       )}
 
@@ -1230,102 +1252,3 @@ export default function App() {
 }
 
 const NOMBRE_TEMA: Record<Tema, string> = { auto: "Automático", claro: "Claro", oscuro: "Oscuro" };
-
-type Tarea = { id: string; icono: typeof Type; titulo: string };
-// ordenadas de la más usada a la menos usada
-// Atajos del inicio, agrupados como en el panel de herramientas (el resto está en "Ver todas").
-const GRUPOS_INICIO: { titulo: string; ayuda: string; tareas: Tarea[] }[] = [
-  { titulo: "Organizar y mandar", ayuda: "Uní, separá, achicá o protegé.", tareas: [
-    { id: "achicar", icono: Minimize2, titulo: "Achicar para mandar" },
-    { id: "unir", icono: Combine, titulo: "Unir varios PDF" },
-    { id: "dividir", icono: Scissors, titulo: "Dividir un PDF" },
-    { id: "proteger", icono: Lock, titulo: "Proteger con contraseña" },
-  ] },
-  { titulo: "Convertir", ayuda: "Te dan un archivo nuevo, sin tocar el original.", tareas: [
-    { id: "word2pdf", icono: FileType2, titulo: "Word a PDF" },
-    { id: "pdf2word", icono: FilePenLine, titulo: "PDF a Word" },
-    { id: "img2pdf", icono: Images, titulo: "Imagen a PDF" },
-    { id: "imagenes", icono: FileImage, titulo: "PDF a imágenes" },
-  ] },
-  { titulo: "Editar y firmar", ayuda: "Abrí un PDF y trabajá sobre él.", tareas: [
-    { id: "firmar", icono: Signature, titulo: "Firmar un documento" },
-    { id: "anotar", icono: Highlighter, titulo: "Resaltar y anotar" },
-    { id: "escribir", icono: Type, titulo: "Escribir sobre el PDF" },
-    { id: "censurar", icono: EyeOff, titulo: "Tapar datos privados" },
-  ] },
-];
-
-function Inicio({ alAbrir, alEscanear, alTarea, alActualizar }: { alAbrir: () => void; alEscanear: () => void; alTarea: (id: string) => void; alActualizar: () => void }) {
-  const titulo = T("Firmá o editá un PDF");
-  const celular = window.matchMedia("(max-width: 760px)").matches;
-  return (
-    <section className="inicio inicio--tareas">
-      <div className="inicio__zona">
-        <img src="/img/intro-avatar-solo.png" alt="" width={112} height={112} className="inicio__avatar" />
-        <h1>{titulo}<span>.</span></h1>
-        <p>{celular ? T("Para firmar, escribir o resaltar.") : T("Arrastralo acá o tocá “Abrir” para firmar, escribir o resaltar.")}</p>
-        <div className="inicio__botones">
-          {/* en el celular lo más usado es escanear: va primero y en rojo */}
-          {celular && <button className="boton boton--primario boton--grande" onClick={alEscanear}>
-            <Camera size={20} aria-hidden /> {T("Escanear")}
-          </button>}
-          <button className={"boton boton--grande " + (celular ? "boton--suave" : "boton--primario")} onClick={alAbrir}>
-            <FolderOpen size={20} aria-hidden /> {T("Elegir PDF")}
-          </button>
-          {!celular && <button className="boton boton--suave boton--grande" onClick={alEscanear}>
-            <Camera size={20} aria-hidden /> {T("Escanear")}
-          </button>}
-        </div>
-      </div>
-      {GRUPOS_INICIO.map((grupo, g) => (
-        <div key={grupo.titulo} className="inicio__grupo">
-          <h2 className="inicio__pregunta">{T(grupo.titulo)} <small>{T(grupo.ayuda)}</small></h2>
-          <ul className="tareas">
-            {grupo.tareas.map((t, i) => {
-              const I = t.icono;
-              return (
-                <li key={t.id} style={{ animationDelay: `${0.3 + (g * 4 + i) * 0.04}s` }}>
-                  <button className="tarea" onClick={() => alTarea(t.id)}>
-                    <span className="tarea__icono"><I size={22} aria-hidden /></span>
-                    <span>{T(t.titulo)}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
-      <button className="boton boton--suave boton--grande inicio__todas" onClick={() => alTarea("todas")}>
-        <LayoutGrid size={20} aria-hidden /> {T("Ver todas las herramientas")}
-      </button>
-      <p className="inicio__sello"><ShieldCheck size={16} aria-hidden /> {T("Sin conexión · Nada sale de tu equipo")}{!celular && <> · <kbd>Ctrl</kbd>+<kbd>K</kbd> {T("para buscar")}</>}</p>
-      <footer className="inicio__pie">
-        <span>{T("Ozone PDF es gratis y de código abierto. Hecho por")} <strong>Nicolás Pacheco</strong> · <a href="https://pachelabs.net" onClick={(e) => { e.preventDefault(); abrirEnlace("https://pachelabs.net"); }}>Pache<span className="marca__punto">.</span>Labs</a> · {T("Argentina")}</span>
-        {marca.apoyo && <a className="inicio__cafecito" href="https://cafecito.app/pachelabs" onClick={(e) => { e.preventDefault(); abrirEnlace("https://cafecito.app/pachelabs"); }}>
-          <Coffee size={16} aria-hidden /> {T("Invitame un cafecito")}
-        </a>}
-        <button type="button" className="inicio__version" onClick={alActualizar} title={T("Buscar actualizaciones")}>
-          <RefreshCw size={14} aria-hidden /> v{__VERSION__} · {T("Buscar actualizaciones")}
-        </button>
-      </footer>
-    </section>
-  );
-}
-
-function ModalClave(p: { error: boolean; propietario?: boolean; alProbar: (c: string) => void; alCancelar: () => void }) {
-  const [clave, setClave] = useState("");
-  return (
-    <div className="modal" role="dialog" aria-modal="true" aria-labelledby="titulo-clave">
-      <form className="modal__caja" onSubmit={(e) => { e.preventDefault(); p.alProbar(clave); }}>
-        <h2 id="titulo-clave">{T(p.propietario ? "Contraseña de propietario" : "Este PDF tiene contraseña")}</h2>
-        <input className="campo" type="password" autoFocus value={clave} onChange={(e) => setClave(e.target.value)} placeholder={T("Contraseña")} aria-label={T("Contraseña")} />
-        {p.error && <p className="error">{T("Contraseña incorrecta.")}</p>}
-        <div className="modal__botones">
-          <span className="espacio" />
-          <button type="button" className="boton boton--suave" onClick={p.alCancelar}>{T("Cancelar")}</button>
-          <button className="boton boton--primario" disabled={!clave}>{T("Aceptar")}</button>
-        </div>
-      </form>
-    </div>
-  );
-}

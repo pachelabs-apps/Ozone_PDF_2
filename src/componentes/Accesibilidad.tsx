@@ -1,6 +1,7 @@
 import { Accessibility, X } from "lucide-react";
 import { T, idioma } from "../i18n";
 import { hablar, hayVoz, mejorVoz, type A11y } from "../accesibilidad";
+import { marca } from "../marca";
 
 export default function Accesibilidad(p: { valor: A11y; alCambiar: (a: A11y) => void; alCerrar: () => void }) {
   const a = p.valor;
@@ -38,13 +39,13 @@ export default function Accesibilidad(p: { valor: A11y; alCambiar: (a: A11y) => 
           {interruptor("contraste", "Alto contraste", "Colores más fuertes y bordes marcados.")}
           {interruptor("movimiento", "Menos movimiento", "Sin animaciones ni saltos.")}
           {interruptor("espaciado", "Texto más espaciado", "Más aire entre letras y renglones.")}
-          {hayVoz() && interruptor("voz", "Labcin lee en voz alta", "Escuchá los tips y avisos.")}
+          {hayVoz() && interruptor("voz", marca.asistente?.tipo === "labcin" ? "Labcin lee en voz alta" : "Leer las ayudas en voz alta", "Escuchá los tips y avisos.")}
           {hayVoz() && a.voz && (() => {
             const v = mejorVoz(idioma());
             return (
               <p className="modal__ayuda voz-info">
                 {v ? <>{T("Voz: {v}", { v: v.name.replace(/^Microsoft\s+/, "").replace(/\s*-\s*.*$/, "") })} · </> : <>{T("No hay ninguna voz instalada para este idioma.")} </>}
-                {v && <button type="button" className="enlace" onClick={() => hablar(T("¡Hola! Soy Labcin. Así suena mi voz."), idioma())}>{T("Probar voz")}</button>}
+                {v && <button type="button" className="enlace" onClick={() => hablar(T(marca.asistente?.tipo === "labcin" ? "¡Hola! Soy Labcin. Así suena mi voz." : "¡Hola! Así suena la voz de las ayudas."), idioma())}>{T("Probar voz")}</button>}
               </p>
             );
           })()}

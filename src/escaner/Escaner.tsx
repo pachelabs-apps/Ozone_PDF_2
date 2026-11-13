@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { registrar } from "../registro";
 import { Camera, ImagePlus, RotateCw, Trash2, X, ChevronLeft, ChevronRight, Check, ArrowLeft } from "lucide-react";
 import { T } from "../i18n";
 import type { Filtro } from "./escaner.worker";
@@ -151,7 +152,7 @@ export default function Escaner(p: {
         return lista;
       });
     } catch (e) {
-      console.error(e);
+      registrar("agregar", e);
       setError(T("No se pudo abrir la imagen. Probá con otra foto (JPG o PNG)."));
     } finally {
       setTrabajando(false);
@@ -185,7 +186,7 @@ export default function Escaner(p: {
       }));
       setEditando(null);
     } catch (e) {
-      console.error(e);
+      registrar("guardarEdicion", e);
       setError(T("No se pudo procesar la foto. Revisá las esquinas y probá de nuevo."));
     } finally {
       setTrabajando(false);
@@ -205,7 +206,7 @@ export default function Escaner(p: {
       }
       setFotos(nuevas);
     } catch (e) {
-      console.error(e);
+      registrar("filtroParaTodas", e);
       setError(T("No se pudo procesar la foto. Revisá las esquinas y probá de nuevo."));
     } finally {
       setTrabajando(false);

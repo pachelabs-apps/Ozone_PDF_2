@@ -7,5 +7,6 @@
     "claro": "#E3F2EA",
     "claroOscuro": "#12331F"
   },
-  "apoyo": false
+  "apoyo": false,
+  "mascota": true
 }

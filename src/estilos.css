@@ -264,6 +264,9 @@ html.tema-oscuro .boton--peligro { background: #EDEEF1; color: #111; }
 }
 .labcin-app > * { pointer-events: auto; }
 .labsin.labcin-app__personaje { width: 104px; }
+/* Labcin se puede agarrar y arrastrar */
+.labsin.labcin-app__personaje { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.labsin.labcin-app__personaje.labsin--agarrado { cursor: grabbing; filter: drop-shadow(0 18px 18px rgba(0, 0, 0, .25)); }
 .labcin-app__globo {
   position: relative; max-width: 290px; margin-bottom: 64px; padding: 12px 14px 10px;
   background: var(--panel); color: var(--tinta); border: 2px solid var(--tinta); border-radius: 16px 16px 4px 16px;
@@ -282,6 +285,20 @@ html.tema-oscuro .boton--peligro { background: #EDEEF1; color: #111; }
   border: 0; background: var(--activo); color: var(--rojo); font-weight: 700; font-size: .82rem; padding: 5px 10px; border-radius: 8px;
 }
 .labcin-app__acciones .labcin-app__ocultar { background: transparent; color: var(--tinta-suave); font-weight: 400; padding: 5px 2px; }
+/* asistente con imagen (logo o mascota de un organismo): se mueve suave cuando habla */
+.labcin-app__imagen { display: block; margin-left: auto; width: 76px; height: 76px; padding: 0; border: 0; background: none; cursor: pointer;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .22)); animation: asistente-entra .6s var(--rebote) both; }
+.labcin-app__imagen img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.labcin-app__imagen--habla img { animation: asistente-habla .9s ease; }
+.labcin-app__imagen--saluda img { animation: asistente-saluda 1.1s ease; }
+.labcin-app__imagen--festeja img { animation: asistente-festeja .9s var(--rebote); }
+@keyframes asistente-entra { from { opacity: 0; transform: translateY(20px) scale(.7); } }
+@keyframes asistente-habla { 25% { transform: translateY(-5px); } 50% { transform: none; } 75% { transform: translateY(-3px); } }
+@keyframes asistente-saluda { 20% { transform: rotate(-10deg); } 45% { transform: rotate(8deg); } 70% { transform: rotate(-4deg); } }
+@keyframes asistente-festeja { 40% { transform: translateY(-14px) scale(1.08); } }
+.labcin-volver__imagen { width: 24px; height: 24px; object-fit: contain; }
+html.a11y-sin-movimiento .labcin-app__imagen, html.a11y-sin-movimiento .labcin-app__imagen img { animation: none; }
+@media (max-width: 760px) { .labcin-app__imagen { width: 56px; height: 56px; } }
 .labcin-volver {
   position: fixed; right: 16px; bottom: 16px; z-index: 25; width: 44px; height: 44px; border-radius: 50%;
   display: grid; place-items: center; border: 1px solid var(--borde); background: var(--panel); color: var(--rojo); box-shadow: var(--sombra);
@@ -429,7 +446,7 @@ html.tema-oscuro {
 
 /* presentación al abrir la app: el frasco con burbujas y el nombre, como en la página */
 .intro {
-  position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: #0E0F12; cursor: pointer;
+  position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: var(--marca-presentacion, #0E0F12); cursor: pointer;
   animation: intro-salir .7s cubic-bezier(.7, 0, .3, 1) 2s forwards;
 }
 .intro__marca { display: grid; justify-items: center; gap: 16px; }
@@ -440,6 +457,34 @@ html.tema-oscuro {
   clip-path: inset(0 100% 0 0); animation: intro-nombre .8s cubic-bezier(.6, 0, .2, 1) .75s forwards;
 }
 .intro__nombre span { color: var(--rojo); }
+.intro__logo { width: 120px; height: 120px; object-fit: contain; animation: intro-avatar .8s var(--rebote) .05s both; }
+.intro__marca--organismo { max-width: min(90vw, 720px); text-align: center; }
+.intro__marca--organismo .intro__nombre { font-size: clamp(1.6rem, 4vw, 2.4rem); line-height: 1.1; }
+.inicio__avatar--organismo { object-fit: contain; }
+/* organismo con sigla: la sigla aparece, gira y se funde en el logo; después sube el nombre */
+.intro--sigla { animation-delay: 3.4s; }
+.intro__giro { position: relative; width: 132px; height: 132px; perspective: 700px; }
+.intro__giro .intro__logo { position: absolute; inset: 6px; width: 120px; height: 120px; opacity: 0;
+  animation: logo-aparece .75s cubic-bezier(.2, .7, .2, 1) 1.15s forwards; }
+.intro__sigla { position: absolute; inset: -40px -120px; display: grid; place-items: center;
+  color: #fff; font: 800 clamp(4.5rem, 11vw, 8rem)/1 "Bricolage", system-ui, sans-serif; letter-spacing: -.04em;
+  animation: sigla-entra .55s var(--rebote) both, sigla-gira .6s cubic-bezier(.6, 0, .8, .4) .85s forwards; }
+@keyframes sigla-entra { from { opacity: 0; transform: scale(.4); } }
+@keyframes sigla-gira { to { opacity: 0; transform: rotateY(90deg) scale(.85); filter: blur(6px); border-radius: 50%; } }
+@keyframes logo-aparece {
+  from { opacity: 0; transform: rotateY(-90deg) scale(.85); filter: blur(6px); }
+  60% { opacity: 1; filter: blur(0); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+.intro--sigla .intro__nombre { animation: intro-nombre-sube .85s cubic-bezier(.6, 0, .2, 1) 1.9s forwards;
+  font: 500 clamp(1.3rem, 3.2vw, 2.2rem)/1.2 system-ui, "Segoe UI", sans-serif; letter-spacing: .06em; text-wrap: balance; }
+.intro--sigla .intro__giro { width: 150px; height: 150px; }
+.intro--sigla .intro__giro .intro__logo { inset: 0; width: 150px; height: 150px; }
+.intro--sigla .intro__de { animation-delay: 2.65s; }
+@keyframes intro-nombre-sube {
+  from { clip-path: inset(0 100% 0 0); transform: translateY(18px); }
+  to { clip-path: inset(0 0 0 0); transform: none; }
+}
 .intro__de { margin: -6px 0 0; color: rgba(255, 255, 255, .6); font-weight: 700; letter-spacing: .02em; opacity: 0; animation: aparecer-tarde .5s ease 1.3s forwards; }
 @keyframes aparecer-tarde { to { opacity: 1; } }
 @keyframes intro-avatar { from { opacity: 0; transform: scale(.4) rotate(-25deg); } to { opacity: 1; transform: none; } }
@@ -1081,3 +1126,22 @@ html.a11y-sin-movimiento .carril__flecha svg { animation: none; }
   .inicio__grupo .inicio__pregunta { margin: 18px 0 8px; }
   .inicio__todas { margin-top: 18px; }
 }
+
+.campos { display: contents; }
+/* Campos de formulario: el PDF dibuja el campo y su valor; el control va encima, transparente,
+   con un celeste suave para que se note que se puede completar. Al escribir pasa a blanco. */
+.campo {
+  position: absolute; z-index: 3; margin: 0; padding: 0 2px; border: 0; border-radius: 2px;
+  background: rgba(43, 120, 228, .13); color: transparent; caret-color: #111;
+  font-family: Helvetica, Arial, sans-serif; line-height: 1.15; cursor: text;
+  box-shadow: inset 0 0 0 1px rgba(43, 120, 228, .35); transition: background .15s, box-shadow .15s;
+}
+.campo:hover { background: rgba(43, 120, 228, .2); }
+.campo:focus { outline: 0; background: #fff; color: #111; box-shadow: 0 0 0 2px var(--rojo), 0 6px 16px -6px rgba(0, 0, 0, .3); }
+.campo--multilinea { resize: none; padding: 2px; overflow: auto; }
+.campo--casilla, .campo--radio { cursor: pointer; padding: 0; }
+.campo--radio { border-radius: 50%; }
+.campo--casilla:focus-visible, .campo--radio:focus-visible { background: rgba(43, 120, 228, .2); }
+.campo--lista { cursor: pointer; appearance: none; -webkit-appearance: none; }
+.campo--lista option { color: #111; background: #fff; }
+@media print { .campo { display: none; } }

@@ -4,6 +4,7 @@ import * as mupdf from "mupdf";
 // @ts-ignore módulo JS propio
 import { ajustarPaginas, agregarImagenes } from "./paginas.js";
 import * as H from "./herramientas.js";
+import * as F from "./formulario.js";
 
 type Punto = [number, number];
 type Rect = [number, number, number, number];
@@ -13,6 +14,31 @@ const instantaneas: Uint8Array[] = [];
 let original: Uint8Array | null = null; // el archivo tal como está en disco (para revisar la firma)
 let helv: mupdf.Font | null = null; // para medir el texto de las notas
 let claveUsada: string | null = null; // la contraseña con la que se abrió (para deshacer y volver a guardar igual)
+
+// ---------- memoria ----------
+// El motor de MuPDF tiene un techo fijo de 2 GB. Ahí adentro tienen que entrar a la vez el PDF
+// abierto, las imágenes que se están dibujando y el archivo que se arma al guardar. Con expedientes
+// de cientos de MB, las copias para deshacer se limitan (o no se hacen) para no llegar a ese techo.
+const CELULAR = /Android|iPhone|iPad/i.test(navigator.userAgent);
+const MB = 1024 * 1024;
+const TOPE_DESHACER = (CELULAR ? 48 : 160) * MB;   // entre todas las copias para deshacer
+const PDF_SIN_DESHACER = (CELULAR ? 24 : 80) * MB; // desde este tamaño, los cambios de páginas no se copian
+// Avance de las operaciones largas (comprimir un expediente puede llevar minutos): se avisa a la
+// pantalla como mucho cuatro veces por segundo.
+let ultimoAvance = 0;
+function avisarAvance(i: number, n: number) {
+  const ahora = Date.now();
+  if (i < n && ahora - ultimoAvance < 250) return;
+  ultimoAvance = ahora;
+  (self as unknown as Worker).postMessage({ avance: { i, n } });
+}
+let tamanoDoc = 0; // tamaño aproximado del PDF abierto (al abrirlo o la última vez que se guardó)
+
+// La copia del archivo tal como vino solo sirve para revisar si su firma digital sigue valiendo.
+// Si no tiene firma, se suelta enseguida: con un PDF de 500 MB son 500 MB menos en memoria.
+function soltarOriginalSiNoHaceFalta(s: { firma: unknown } | undefined) {
+  if (s && !s.firma) original = null;
+}
 
 // ---------- seguridad: firma digital, restricciones y adjuntos (como en Ozone PDF 1) ----------
 // Firma "valida": al menos una firma cubre el archivo completo (no se modificó después de firmar).
@@ -76,7 +102,9 @@ function info() {
   const d = documento();
   const paginas = [];
   for (let i = 0; i < d.countPages(); i++) {
-    const b = d.loadPage(i).getBounds();
+    const pg = d.loadPage(i);
+    const b = pg.getBounds();
+    pg.destroy();
     paginas.push({ w: b[2] - b[0], h: b[3] - b[1], x0: b[0], y0: b[1] });
   }
   return { paginas, titulo: d.getMetaData("info:Title") || "" };
@@ -118,7 +146,9 @@ function medidaTexto(texto: string, tam: number) {
 const MOVIBLES = new Set(["Stamp", "FreeText", "Square", "Circle", "Redact", "Ink", "Highlight", "Underline", "StrikeOut"]);
 const REDIMENSIONABLES = new Set(["Stamp", "FreeText", "Square", "Circle", "Redact"]);
 
-const ops: Record<string, (a: any) => any> = {
+// Las operaciones del motor. La pantalla las pide por nombre (motor.ts) y TypeScript revisa que los
+// datos que manda y los que espera coincidan con lo que devuelve cada una (ver CONTRATO.md).
+const ops = {
   // Abre un PDF nuevo. Si el archivo está roto, el que ya estaba abierto queda intacto.
   abrir({ datos }: { datos: ArrayBuffer }) {
     const d = mupdf.Document.openDocument(new Uint8Array(datos), "application/pdf");
@@ -131,9 +161,11 @@ const ops: Record<string, (a: any) => any> = {
     original = new Uint8Array(datos);
     claveUsada = null;
     instantaneas.length = 0;
+    tamanoDoc = datos.byteLength;
     try {
-      const r = d.needsPassword() ? { necesitaClave: true } : { ...info(), seguridad: seguridad() };
+      const r = d.needsPassword() ? { necesitaClave: true as const } : { ...info(), seguridad: seguridad() };
       antes.doc?.destroy();
+      if (!("necesitaClave" in r)) soltarOriginalSiNoHaceFalta(r.seguridad);
       return r;
     } catch (e) {
       d.destroy();
@@ -147,9 +179,11 @@ const ops: Record<string, (a: any) => any> = {
 
   clave({ clave }: { clave: string }) {
     const ok = documento().authenticatePassword(clave);
-    if (!ok) return { incorrecta: true };
+    if (!ok) return { incorrecta: true as const };
     claveUsada = clave;
-    return { ...info(), seguridad: seguridad() };
+    const r = { ...info(), seguridad: seguridad() };
+    soltarOriginalSiNoHaceFalta(r.seguridad);
+    return r;
   },
 
   render({ pagina, escala }: { pagina: number; escala: number }) {
@@ -158,6 +192,7 @@ const ops: Record<string, (a: any) => any> = {
     const w = pix.getWidth(), h = pix.getHeight();
     const pixeles = new Uint8ClampedArray(pix.getPixels()); // copia fuera de la memoria del motor
     pix.destroy();
+    p.destroy();
     return { w, h, pixeles, __transferir: [pixeles.buffer] };
   },
 
@@ -266,19 +301,38 @@ const ops: Record<string, (a: any) => any> = {
     const cambiadas: number[] = [];
     for (let i = 0; i < d.countPages(); i++) {
       const p = d.loadPage(i);
-      if (p.getAnnotations().some((a) => a.getType() === "Redact")) {
-        p.applyRedactions(true, 2);
-        cambiadas.push(i);
-      }
+      try {
+        if (p.getAnnotations().some((a) => a.getType() === "Redact")) {
+          p.applyRedactions(true, 2);
+          cambiadas.push(i);
+        }
+      } finally { p.destroy(); }
     }
     return cambiadas;
+  },
+
+  // ---- campos de formulario (los PDF que se completan escribiendo) ----
+  campos({ pagina }: { pagina: number }) {
+    const p = documento().loadPage(pagina);
+    try { return F.leerCampos(p); } finally { p.destroy(); }
+  },
+  completarCampo({ pagina, i, valor }: { pagina: number; i: number; valor: string }) {
+    const p = documento().loadPage(pagina);
+    try { return { previo: F.completarCampo(p, i, valor), campos: F.leerCampos(p) }; } finally { p.destroy(); }
+  },
+  alternarCampo({ pagina, i }: { pagina: number; i: number }) {
+    const p = documento().loadPage(pagina);
+    try { return { deshacer: F.alternarCampo(p, i), campos: F.leerCampos(p) }; } finally { p.destroy(); }
   },
 
   censurasPendientes() {
     const d = documento();
     let n = 0;
-    for (let i = 0; i < d.countPages(); i++)
-      n += d.loadPage(i).getAnnotations().filter((a) => a.getType() === "Redact").length;
+    for (let i = 0; i < d.countPages(); i++) {
+      const p = d.loadPage(i);
+      n += p.getAnnotations().filter((a) => a.getType() === "Redact").length;
+      p.destroy();
+    }
     return n;
   },
 
@@ -310,13 +364,17 @@ const ops: Record<string, (a: any) => any> = {
   },
 
   // ---------- deshacer cambios grandes (páginas, herramientas): se guarda una copia antes ----------
+  // Devuelve false si el PDF es tan pesado que no conviene copiarlo: ese cambio no se podrá deshacer.
   instantanea() {
+    if (tamanoDoc > PDF_SIN_DESHACER) { instantaneas.length = 0; return false; }
     const buf = documento().saveToBuffer("");
     const copia = buf.asUint8Array().slice();
     buf.destroy();
+    tamanoDoc = Math.max(tamanoDoc, copia.length);
     instantaneas.push(copia);
     let total = instantaneas.reduce((n, x) => n + x.length, 0);
-    while (instantaneas.length > 1 && (instantaneas.length > 12 || total > 150 * 1024 * 1024)) total -= instantaneas.shift()!.length;
+    while (instantaneas.length > 1 && (instantaneas.length > 12 || total > TOPE_DESHACER)) total -= instantaneas.shift()!.length;
+    if (total > TOPE_DESHACER) { instantaneas.length = 0; return false; }
     return true;
   },
   restaurar() {
@@ -338,11 +396,16 @@ const ops: Record<string, (a: any) => any> = {
   },
   unir({ archivos }: { archivos: Uint8Array[] }) {
     if (!doc) doc = new mupdf.PDFDocument();
+    tamanoDoc += archivos.reduce((n, x) => n + x.length, 0);
     H.unir(mupdf, doc, archivos); return info();
   },
-  dividir({ modo, valor, clave }: { modo: string; valor: any; clave?: string }) {
-    const partes = H.dividir(mupdf, documento(), modo, valor, clave);
-    return { partes, __transferir: partes.map((p) => p.datos.buffer) };
+  // dividir: primero el plan (qué páginas van en cada parte), después cada parte por separado
+  planDividir({ modo, valor }: { modo: string; valor: string | number | null }) {
+    return H.planDividir(mupdf, documento(), modo, valor, avisarAvance);
+  },
+  parteDividida({ grupo, clave }: { grupo: number[]; clave?: string }) {
+    const datos = H.parteDividida(mupdf, documento(), grupo, clave);
+    return { datos, __transferir: [datos.buffer] };
   },
   // rotar, borrar u ordenar varias páginas a la vez (como en Ozone PDF 1)
   rotarRangos({ rangos, grados }: { rangos: string; grados: number }) {
@@ -388,18 +451,20 @@ const ops: Record<string, (a: any) => any> = {
   },
   comprimir({ nivel }: { nivel: string }) {
     const d = documento();
-    const antes = H.aBytes(d).length;
-    const r = H.comprimir(mupdf, d, nivel);
-    const despues = H.aBytes(d).length;
-    return { ...r, antes, despues, ...info() };
+    // "antes" es el tamaño con el que se abrió: no hace falta armar el PDF entero otra vez para medirlo
+    // (con un expediente de 500 MB eso solo ocupaba 500 MB más de memoria)
+    const antes = tamanoDoc;
+    const r = H.comprimir(mupdf, d, nivel, avisarAvance);
+    return { ...r, antes, ...info() };
   },
   tamanoActual() { return H.aBytes(documento()).length; },
   marcaDeAgua({ png, escala }: { png: Uint8Array; escala: number }) { H.marcaDeAgua(mupdf, documento(), png, escala); return info(); },
   numerar(o: { posicion: string; formato: string; tam: number; desde: number }) { H.numerar(mupdf, documento(), o); return info(); },
   limpiarDatos() { return H.limpiarDatos(documento()); },
-  aImagenes({ dpi, formato }: { dpi: number; formato: string }) {
-    const lista = H.aImagenes(mupdf, documento(), dpi, formato);
-    return { lista, __transferir: lista.map((x) => x.datos.buffer) };
+  // una página como imagen (se piden de a una, para no tener todas en memoria a la vez)
+  aImagen({ i, dpi, formato }: { i: number; dpi: number; formato: string }) {
+    const datos = H.aImagen(mupdf, documento(), i, dpi, formato);
+    return { datos, __transferir: [datos.buffer] };
   },
   aTexto() { return H.aTexto(documento()); },
   aWord() { return H.aWord(mupdf, documento()); },
@@ -412,8 +477,9 @@ const ops: Record<string, (a: any) => any> = {
     instantaneas.length = 0;
     doc?.destroy();
     doc = d;
-    original = r.datos;
+    original = null; // documento nuevo: no tiene firma que revisar
     claveUsada = null;
+    tamanoDoc = r.datos.length;
     return info();
   },
   paginaParaOcr({ i, dpi }: { i: number; dpi: number }) {
@@ -434,6 +500,7 @@ const ops: Record<string, (a: any) => any> = {
     const buf = documento().saveToBuffer(opciones);
     const datos = new Uint8Array(buf.asUint8Array());
     buf.destroy();
+    tamanoDoc = datos.length;
     return { datos, __transferir: [datos.buffer] };
   },
 
@@ -450,6 +517,7 @@ const ops: Record<string, (a: any) => any> = {
       doc?.destroy();
       doc = new mupdf.PDFDocument();
     }
+    tamanoDoc = (anexar ? tamanoDoc : 0) + imagenes.reduce((n, x) => n + x.length, 0);
     agregarImagenes(mupdf, doc, imagenes, { tamano: tamano || "a4", margen: 0 });
     return info();
   },
@@ -459,17 +527,21 @@ const ops: Record<string, (a: any) => any> = {
     const d = documento();
     const areas: number[] = [];
     for (let i = 0; i < d.countPages(); i++) {
-      const b = d.loadPage(i).getBounds();
+      const pg = d.loadPage(i);
+      const b = pg.getBounds();
+      pg.destroy();
       areas.push((b[2] - b[0]) * (b[3] - b[1]));
     }
     return areas.length > 1 && Math.max(...areas) / Math.min(...areas) > 1.6;
   },
-};
+} satisfies Record<string, (a: any) => unknown>;
+
+export type Ops = typeof ops;
 
 self.onmessage = (e: MessageEvent<{ id: number; op: string; args: any }>) => {
   const { id, op, args } = e.data;
   try {
-    const r = ops[op](args || {});
+    const r: any = (ops as Record<string, (a: any) => unknown>)[op](args || {});
     const transferir = r && r.__transferir;
     if (transferir) delete r.__transferir;
     (self as unknown as Worker).postMessage({ id, ok: true, r }, transferir || []);

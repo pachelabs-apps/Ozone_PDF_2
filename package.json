@@ -8,6 +8,9 @@
     "prebuild": "node scripts/copiar-ocr.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "cambiar-version": "node scripts/version.mjs",
+    "test": "node --test pruebas/motor.test.mjs pruebas/app-logica.test.mjs",
+    "probar:app": "node --test pruebas/app.test.mjs",
     "tauri": "tauri"
   },
   "author": "Nicolás Pacheco (Pache Labs)",

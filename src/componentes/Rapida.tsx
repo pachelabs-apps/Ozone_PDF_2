@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { registrar } from "../registro";
 import { ArrowLeft, ArrowUp, ArrowDown, X, FilePlus2, CheckCircle2, ShieldAlert, BadgeCheck, Lock, FileText, Copy, Download, Info } from "lucide-react";
 import { T, idioma } from "../i18n";
 import { marca } from "../marca";
@@ -303,7 +304,9 @@ export default function Rapida(p: {
       } else {
         await abrirEnMotor(a);
         if (p.id === "comprimir") {
-          await m.comprimir(nivel);
+          m.alAvanzar(({ i, n }) => { setProgreso(T("Comprimiendo imagen {n} de {total}…", { n: i, total: n })); setPorcentaje(Math.round((i / n) * 100)); });
+          try { await m.comprimir(nivel); } finally { m.alAvanzar(null); }
+          setProgreso(T("Armando el archivo…")); setPorcentaje(100);
           const { datos } = await m.guardar(a.clave ? { clave: a.clave } : {});
           const ahorro = Math.max(0, Math.round((1 - datos.byteLength / a.tamano) * 100));
           // si no se achicó (o hasta creció), no se guarda una copia que pesa igual o más
@@ -325,13 +328,21 @@ export default function Rapida(p: {
           r = await unPdf(datos, "limpio", T("Listo: se guardó una copia sin datos ocultos."));
         } else if (p.id === "dividir") {
           const valor = modo === "rangos" ? rangos : modo === "tamano" ? mb * 1024 * 1024 : null;
-          const x = await m.dividir(modo, valor, a.clave);
-          const lista = x.partes.map((y, i) => ({ nombre: `${b} - ${T("parte")} ${i + 1}${y.desde === y.hasta ? ` (p${y.desde})` : ` (p${y.desde}-${y.hasta})`}.pdf`, datos: y.datos }));
-          if (await guardarVarios(lista)) r = { texto: creados(lista.length) + avisoClave(a) };
+          if (modo === "tamano") m.alAvanzar(({ i, n }) => { setProgreso(T("Midiendo la página {n} de {total}…", { n: i, total: n })); setPorcentaje(Math.round((i / n) * 100)); });
+          let grupos: number[][];
+          try { grupos = await m.planDividir(modo, valor); } finally { m.alAvanzar(null); }
+          // cada parte se arma recién cuando se va a guardar: en memoria hay una sola a la vez
+          const lista = grupos.map((g, i) => {
+            const desde = g[0] + 1, hasta = g[g.length - 1] + 1;
+            return { nombre: `${b} - ${T("parte")} ${i + 1}${desde === hasta ? ` (p${desde})` : ` (p${desde}-${hasta})`}.pdf`, datos: async () => (await m.parteDividida(g, a.clave)).datos };
+          });
+          const avance = (i: number, n: number) => { setProgreso(T("Guardando la parte {n} de {total}…", { n: i, total: n })); setPorcentaje(Math.round((i / n) * 100)); };
+          if (await guardarVarios(lista, avance)) r = { texto: creados(lista.length) + avisoClave(a) };
         } else if (p.id === "imagenes") {
-          const x = await m.aImagenes(dpi, formato);
-          const lista = x.lista.map((y) => ({ nombre: `${b} - ${String(y.pagina).padStart(3, "0")}.${formato}`, datos: y.datos }));
-          if (await guardarVarios(lista)) r = { texto: creados(lista.length) };
+          const n = a.paginas || 0;
+          const lista = Array.from({ length: n }, (_, i) => ({ nombre: `${b} - ${String(i + 1).padStart(3, "0")}.${formato}`, datos: async () => (await m.aImagen(i, dpi, formato)).datos }));
+          const avance = (i: number, total: number) => { setProgreso(T("Guardando la imagen {n} de {total}…", { n: i, total })); setPorcentaje(Math.round((i / total) * 100)); };
+          if (await guardarVarios(lista, avance)) r = { texto: creados(lista.length) };
         } else if (p.id === "buscable") {
           const n = a.paginas || 0;
           let hechas = 0, yaTenian = 0;
@@ -367,11 +378,12 @@ export default function Rapida(p: {
       p.alTerminado(r.texto);
       if (abrirAlTerminar && r.pdf) p.alAbrirResultado({ nombre: r.pdf.nombre, datos: r.pdf.datos.slice().buffer, ruta: r.pdf.ruta });
     } catch (e: any) {
-      console.error(e);
+      registrar("ejecutar", e);
       const msg = String(e?.message || "");
       p.alAviso(msg.includes("RANGO") ? T("Revisá las páginas: por ejemplo 1-3, 5 (y que existan en el PDF)")
         : msg.includes("CLAVE_COMA") ? T("La contraseña no puede tener comas.")
         : msg.includes("CON_CLAVE") ? T("Uno de los PDF tiene contraseña. Abrilo primero y guardalo sin contraseña.")
+        : msg.includes("MEMORIA") || msg.includes("MOTOR") ? (p.id === "dividir" ? T("Este PDF necesita más memoria de la que tiene disponible el equipo. Cerrá otros programas y probá de nuevo.") : T("Este archivo necesita más memoria de la que tiene el equipo. Probá dividirlo en partes más chicas o cerrá otros programas."))
         : T("Algo salió mal. Probá de nuevo."), "error");
     } finally {
       p.alOcupado(false);

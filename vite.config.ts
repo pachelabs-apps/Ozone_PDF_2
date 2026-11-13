@@ -10,13 +10,16 @@ const version = pkg.version;
 declare const process: { env: Record<string, string | undefined> };
 const host = process.env.TAURI_DEV_HOST;
 
-// marca de la versión (nombre, logo y colores): carpeta marcas/<OZONE_MARCA>, por defecto "ozone" (ver marcas/LEEME.md)
+// marca de la versión (nombre, logo y colores), ver marcas/LEEME.md:
+// - OZONE_MARCA=<nombre>: carpeta marcas/<nombre> de este repo (por defecto "ozone").
+// - OZONE_MARCA_DIR=<ruta>: una carpeta de marca fuera del repo (las de clientes, que no se publican).
 const nombreMarca = (process.env.OZONE_MARCA || "ozone").replace(/[^a-z0-9_-]/gi, "");
+const carpetaMarca = (process.env.OZONE_MARCA_DIR || "").replace(/\\/g, "/").replace(/\/+$/, "") || `/marcas/${nombreMarca}`;
 
 // MuPDF trae su motor en WebAssembly; se excluye del pre-empaquetado para que Vite lo copie tal cual.
 export default defineConfig({
   plugins: [react()],
-  resolve: { alias: { "@marca": `/marcas/${nombreMarca}` } },
+  resolve: { alias: { "@marca": carpetaMarca } },
   define: { __VERSION__: JSON.stringify(version) },
   clearScreen: false,
   server: {
@@ -25,6 +28,8 @@ export default defineConfig({
     host: host || false,
     hmr: host ? { protocol: "ws", host, port: 1421 } : undefined,
     watch: { ignored: ["**/src-tauri/**"] },
+    // con una marca fuera del repo, el modo desarrollo tiene que poder leer esa carpeta
+    fs: process.env.OZONE_MARCA_DIR ? { allow: [".", carpetaMarca] } : undefined,
   },
   envPrefix: ["VITE_", "TAURI_ENV_*"],
   optimizeDeps: { exclude: ["mupdf"] },

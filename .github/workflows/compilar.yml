@@ -1,6 +1,7 @@
 # Genera los instaladores de Ozone PDF 2 para Windows, macOS y Linux.
 # Se ejecuta al subir una etiqueta "v*" (por ejemplo v2.0.0) o a mano desde la pestaña Actions.
 # Deja un release en borrador con todos los archivos para revisarlo antes de publicarlo.
+# Antes corre las pruebas (pruebas.yml): si alguna falla, no se compila ni se publica nada.
 name: Compilar instaladores
 
 on:
@@ -12,7 +13,11 @@ permissions:
   contents: write
 
 jobs:
+  pruebas:
+    uses: ./.github/workflows/pruebas.yml
+
   compilar:
+    needs: pruebas
     strategy:
       fail-fast: false
       matrix:

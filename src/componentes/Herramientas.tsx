@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { registrar } from "../registro";
 import {
   Combine, Scissors, FileOutput, Minimize2, Lock, Stamp, ListOrdered, Scaling, FileImage, FileText, Eraser, Camera, X, ArrowLeft,
   RotateCw, Trash2, ArrowDownUp, Images, LockOpen, Search, ScanText, FileSearch, FileType2, FilePenLine,
@@ -103,7 +104,7 @@ export default function Herramientas(p: Props) {
     try {
       return await f();
     } catch (e: any) {
-      console.error(e);
+      registrar("correr", e);
       const m = String(e?.message || "");
       p.alAviso(m.includes("RANGO") ? T("Revisá las páginas: por ejemplo 1-3, 5")
         : m.includes("CON_CLAVE") ? T("Uno de los PDF tiene contraseña. Abrilo primero y guardalo sin contraseña.")

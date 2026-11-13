@@ -1,0 +1,58 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "movil",
+  "description": "En el celular los archivos se leen y se guardan con el plugin del sistema (las rutas pueden ser content://). Sin red.",
+  "windows": [
+    "main"
+  ],
+  "platforms": [
+    "android",
+    "iOS"
+  ],
+  "permissions": [
+    "core:default",
+    "dialog:allow-open",
+    "dialog:allow-save",
+    "dialog:allow-ask",
+    "dialog:allow-message",
+    {
+      "identifier": "fs:allow-read-file",
+      "allow": [
+        {
+          "path": "**"
+        }
+      ]
+    },
+    {
+      "identifier": "fs:allow-write-file",
+      "allow": [
+        {
+          "path": "**"
+        }
+      ]
+    },
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "https://cafecito.app/*"
+        },
+        {
+          "url": "https://pachelabs.net/*"
+        },
+        {
+          "url": "https://pachelabs.net"
+        },
+        {
+          "url": "https://github.com/pachelabs-apps/*"
+        },
+        {
+          "url": "https://pachelabs.net/*?*#*"
+        },
+        {
+          "url": "https://pachelabs.net/*?*"
+        }
+      ]
+    }
+  ]
+}

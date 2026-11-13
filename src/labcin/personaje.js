@@ -269,8 +269,9 @@
         setTimeout(function (n) { n.remove(); }.bind(null, b), 1500);
       }
     }
-    function romper() {
-      if (ocupado) return;
+    // devuelve una promesa que se cumple cuando ya se curó (para encadenar: caer → romperse → volver caminando)
+    function romper(sinSaludo) {
+      if (ocupado) return Promise.resolve();
       ocupado = true;
       if (globo) globo.classList.remove("visible");
       cuerpo.classList.remove("lb-cuerpo-idle");
@@ -283,7 +284,7 @@
       lineas.forEach(function (l, i) {
         anim(l, [{ opacity: 1, strokeDashoffset: 160 }, { opacity: 1, strokeDashoffset: 0 }], { duration: 260, delay: i * 18 });
       });
-      espera(480).then(function () {
+      return espera(480).then(function () {
         // 2) se rompe: el vidrio vuela en pedazos, el líquido cae y se derrama
         vidrio.style.opacity = "0";
         lineas.forEach(function (l) { anim(l, [{ opacity: 1 }, { opacity: 0 }], { duration: 120 }); });
@@ -331,7 +332,7 @@
         boca.setAttribute("fill", "none");
         anim(cuerpo, [{ transform: "scale(1)" }, { transform: "scale(1.06)" }, { transform: "scale(1)" }], { duration: 380, fill: "none", easing: "ease-out" });
         cuerpo.classList.add("lb-cuerpo-idle");
-        return saludar();
+        return sinSaludo ? espera(380) : saludar();
       }).then(function () { ocupado = false; });
     }
 
@@ -453,6 +454,41 @@
       anim(brazoIzq, [{ transform: "rotate(0)" }, { transform: "rotate(150deg)", offset: .45 }, { transform: "rotate(0)" }], { duration: 900, fill: "none" });
       return espera(900);
     }
+    // camina en el lugar durante `ms` (el que lo mueve por la pantalla es quien lo llama)
+    function caminar(ms) {
+      if (quieto()) return Promise.resolve();
+      var paso = 300, n = Math.max(2, Math.round(ms / paso));
+      var o = { duration: paso * 2, iterations: Math.ceil(n / 2), easing: "ease-in-out", fill: "none" };
+      piernas.forEach(function (pn, i) {
+        var a = i ? -1 : 1;
+        anim(pn, [{ transform: "rotate(0)" }, { transform: "rotate(" + 26 * a + "deg)" }, { transform: "rotate(0)" },
+                  { transform: "rotate(" + -26 * a + "deg)" }, { transform: "rotate(0)" }], o);
+      });
+      anim(brazoDer, [{ transform: "rotate(0)" }, { transform: "rotate(-18deg)" }, { transform: "rotate(0)" }, { transform: "rotate(14deg)" }, { transform: "rotate(0)" }], o);
+      anim(brazoIzq, [{ transform: "rotate(0)" }, { transform: "rotate(14deg)" }, { transform: "rotate(0)" }, { transform: "rotate(-18deg)" }, { transform: "rotate(0)" }], o);
+      anim(cuerpo, [{ transform: "translateY(0)" }, { transform: "translateY(-7px) rotate(-2deg)" }, { transform: "translateY(0)" },
+                    { transform: "translateY(-7px) rotate(2deg)" }, { transform: "translateY(0)" }], o);
+      return espera(Math.ceil(n / 2) * paso * 2);
+    }
+    // colgando mientras lo arrastran: patalea con los brazos arriba
+    var pataleo = [];
+    function colgar(si) {
+      pataleo.forEach(function (a) { a.cancel(); }); pataleo = [];
+      if (!si || quieto()) return;
+      var o = { duration: 420, iterations: Infinity, direction: "alternate", easing: "ease-in-out", fill: "none" };
+      piernas.forEach(function (pn, i) {
+        pataleo.push(anim(pn, [{ transform: "rotate(" + (i ? -10 : 10) + "deg)" }, { transform: "rotate(" + (i ? 22 : -22) + "deg)" }], Object.assign({}, o, { delay: i * 140 })));
+      });
+      pataleo.push(anim(brazoDer, [{ transform: "rotate(-130deg)" }, { transform: "rotate(-150deg)" }], o));
+      pataleo.push(anim(brazoIzq, [{ transform: "rotate(130deg)" }, { transform: "rotate(150deg)" }], o));
+      boca.setAttribute("d", "M151,334 Q161,324 171,334 Q161,344 151,334 Z");
+      boca.setAttribute("fill", "#141416");
+    }
+    function soltar() {
+      colgar(false);
+      boca.setAttribute("d", "M140,330 Q161,346 182,330");
+      boca.setAttribute("fill", "none");
+    }
     // gesto corto al dar un tip
     function hablar() {
       if (ocupado || riendo || quieto()) return;
@@ -463,7 +499,9 @@
     }
     return {
       saludar: function () { return saludar(false); },
-      reir: reir, romper: romper, festejar: festejar, hablar: hablar,
+      reir: reir, romper: function (sinSaludo) { return romper(sinSaludo); }, festejar: festejar, hablar: hablar, caminar: caminar,
+      colgar: function () { colgar(true); }, soltar: soltar,
+      quieto: quieto,
       ocupado: function () { return ocupado || riendo || saludando; }
     };
   }

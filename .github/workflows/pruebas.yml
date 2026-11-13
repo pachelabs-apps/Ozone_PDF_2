@@ -1,0 +1,54 @@
+# Pruebas automáticas de Ozone PDF: corren solas en cada push y en cada pull request.
+# No publican nada ni tocan los releases.
+name: Pruebas
+
+on:
+  push:
+    branches: ["**"]   # las etiquetas v* no: ahí las corre "Compilar instaladores" antes de compilar
+  pull_request:
+  workflow_dispatch:
+  workflow_call:       # para que "Compilar instaladores" las use como candado
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tipos y compilación
+        run: npm run build
+      - name: Motor PDF
+        run: npm test
+      - name: Instalar el navegador de prueba
+        run: |
+          npm i --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: App de punta a punta
+        run: npm run probar:app
+
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bibliotecas del sistema para Tauri
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Carpeta dist (la necesita la compilación de Tauri)
+        run: mkdir -p dist && echo '<!doctype html>' > dist/index.html
+      - name: Guardado seguro y rutas permitidas
+        working-directory: src-tauri
+        run: cargo test --lib

@@ -47,7 +47,10 @@ export type Corrida = { t: string; b: boolean; i: boolean; tam: number; color: s
 export type Linea = { x0: number; y0: number; x1: number; y1: number; corridas: Corrida[] };
 export type Bloque =
   | { tipo: "t"; x0: number; y0: number; x1: number; y1: number; lineas: Linea[] }
-  | { tipo: "i"; x0: number; y0: number; x1: number; y1: number; png: Uint8Array; w: number; h: number };
+  | { tipo: "i"; x0: number; y0: number; x1: number; y1: number; png: Uint8Array; w: number; h: number }
+  | { tipo: "tabla"; x0: number; y0: number; x1: number; y1: number; xs: number[]; ys: number[]; celdas: Celda[][] };
+// celda de una tabla: columna donde empieza, cuántas ocupa, si sigue a la de arriba (combinada) y su texto
+export type Celda = { c: number; r: number; span: number; continua: boolean; fondo?: string; lineas: Linea[] };
 export type PaginaWord = { w: number; h: number; bloques: Bloque[] };
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
@@ -158,6 +161,63 @@ function acomodar(pg: PaginaWord): PaginaWord {
   return { ...pg, bloques: salida };
 }
 
+// Una tabla del PDF como tabla de Word: mismos anchos de columna, bordes, celdas combinadas,
+// fondo de celda y el texto de cada celda (alineado como venía: izquierda, centro o derecha).
+function tablaXml(t: Extract<Bloque, { tipo: "tabla" }>, sangria: number): string {
+  const anchos = t.xs.slice(1).map((x, k) => x - t.xs[k]);
+  const borde = `w:val="single" w:sz="4" w:space="0" w:color="000000"`;
+  const filas = t.celdas.map((fila, r) => {
+    const alto = t.ys[r + 1] - t.ys[r];
+    const celdas = fila.map((cel) => {
+      const x0 = t.xs[cel.c], x1 = t.xs[cel.c + cel.span];
+      const ancho = x1 - x0;
+      const abajo = t.celdas[r + 1]?.find((k) => k.c === cel.c && k.span === cel.span);
+      const vMerge = cel.continua ? `<w:vMerge/>` : abajo?.continua ? `<w:vMerge w:val="restart"/>` : "";
+      // texto centrado en el alto de la celda (lo más común en tablas) o arriba, como venía
+      let hasta = cel.r + 1; // si está combinada hacia abajo, hasta dónde llega
+      while (hasta < t.celdas.length && t.celdas[hasta].find((k) => k.c === cel.c)?.continua) hasta++;
+      const ya = t.ys[cel.r], yb = t.ys[hasta];
+      const ty0 = Math.min(...cel.lineas.map((l) => l.y0)), ty1 = Math.max(...cel.lineas.map((l) => l.y1));
+      const centrada = cel.lineas.length > 0 && Math.abs((ty0 - ya) - (yb - ty1)) < Math.max(3, (yb - ya) * 0.15) && ty0 - ya > 2;
+      const tcPr = `<w:tcPr><w:tcW w:w="${tw(ancho)}" w:type="dxa"/>${cel.span > 1 ? `<w:gridSpan w:val="${cel.span}"/>` : ""}${vMerge}` +
+        (cel.fondo ? `<w:shd w:val="clear" w:color="auto" w:fill="${cel.fondo}"/>` : "") + (centrada ? `<w:vAlign w:val="center"/>` : "") + `</w:tcPr>`;
+      // renglones seguidos de un mismo párrafo se juntan (así Word lo reacomoda si cambia el ancho)
+      const parrafos: Linea[] = [];
+      for (const l of cel.continua ? [] : cel.lineas) {
+        const u = parrafos[parrafos.length - 1];
+        const alto = l.y1 - l.y0;
+        if (u && l.y0 - u.y1 < alto * 0.6 && l.y0 > u.y0 + alto * 0.5) {
+          const cs = u.corridas;
+          const ult = cs[cs.length - 1];
+          if (ult) {
+            if (/[-‐]$/.test(ult.t) && /\p{Ll}$/u.test(ult.t.slice(0, -1))) ult.t = ult.t.slice(0, -1);
+            else if (!/\s$/.test(ult.t)) ult.t += " ";
+          }
+          parrafos[parrafos.length - 1] = { x0: Math.min(u.x0, l.x0), y0: u.y0, x1: Math.max(u.x1, l.x1), y1: l.y1, corridas: [...cs, ...l.corridas.map((c) => ({ ...c }))] };
+        } else parrafos.push({ ...l, corridas: l.corridas.map((c) => ({ ...c })) });
+      }
+      // la alineación sale de dónde estaba el texto dentro de la celda
+      const ps = parrafos.map((l) => {
+        const visibles = l.corridas.filter((c) => c.t.trim());
+        const lx0 = Math.min(...visibles.map((c) => c.x0 ?? l.x0)), lx1 = Math.max(...visibles.map((c) => c.x1 ?? l.x1));
+        const izq = lx0 - x0, der = x1 - lx1;
+        const jc = Math.abs(izq - der) < 4 && izq > 6 ? "center" : der < 8 && izq > 12 ? "right" : "";
+        return `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/>${jc ? `<w:jc w:val="${jc}"/>` : ""}</w:pPr>` +
+          `${compactar(l.corridas.map((c) => ({ ...c }))).filter((c) => c.t).map(corridaXml).join("")}</w:p>`;
+      });
+      return `<w:tc>${tcPr}${ps.join("") || "<w:p/>"}</w:tc>`;
+    });
+    return `<w:tr><w:trPr><w:trHeight w:val="${tw(alto)}" w:hRule="atLeast"/><w:cantSplit/></w:trPr>${celdas.join("")}</w:tr>`;
+  });
+  return `<w:tbl><w:tblPr><w:tblW w:w="${tw(anchos.reduce((a, b) => a + b, 0))}" w:type="dxa"/>` +
+    (sangria > 0.5 ? `<w:tblInd w:w="${tw(sangria)}" w:type="dxa"/>` : "") +
+    `<w:tblBorders><w:top ${borde}/><w:left ${borde}/><w:bottom ${borde}/><w:right ${borde}/><w:insideH ${borde}/><w:insideV ${borde}/></w:tblBorders>` +
+    `<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="57" w:type="dxa"/><w:right w:w="57" w:type="dxa"/></w:tblCellMar></w:tblPr>` +
+    `<w:tblGrid>${anchos.map((a) => `<w:gridCol w:w="${tw(a)}"/>`).join("")}</w:tblGrid>${filas.join("")}</w:tbl>` +
+    // Word necesita un párrafo después de una tabla (si no, se pega con la siguiente)
+    `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr></w:p>`;
+}
+
 export function armarDocx(paginas: PaginaWord[]): Uint8Array {
   paginas = paginas.map(acomodar);
   const imagenes: { nombre: string; datos: Uint8Array }[] = [];
@@ -183,6 +243,12 @@ export function armarDocx(paginas: PaginaWord[]): Uint8Array {
     let finAnterior = mArr;
     for (const b of bloques) {
       const antes = clamp(b.y0 - finAnterior, 0, 48);
+      if (b.tipo === "tabla") {
+        if (antes > 2) cuerpo.push(`<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="${tw(antes)}" w:lineRule="exact"/></w:pPr></w:p>`);
+        cuerpo.push(tablaXml(b, clamp(b.x0 - mIzq, 0, util)));
+        finAnterior = b.y1;
+        continue;
+      }
       if (b.tipo === "i") {
         const id = imagenes.length + 1;
         imagenes.push({ nombre: `imagen${id}.png`, datos: b.png });

@@ -116,6 +116,110 @@ fn carpeta_nube(ruta: String) -> Option<String> {
     None
 }
 
+// ---------- guardar archivos ----------
+// La pantalla manda los bytes "crudos" (sin convertirlos a texto, así no se duplican en memoria
+// aunque el PDF pese cientos de MB) y la ruta en un encabezado, escapada con encodeURIComponent.
+
+/// Deshace el escapado de encodeURIComponent (%XX → byte) y devuelve el texto UTF-8.
+fn desescapar(s: &str) -> Option<String> {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' {
+            let h = std::str::from_utf8(b.get(i + 1..i + 3)?).ok()?;
+            out.push(u8::from_str_radix(h, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+/// Tipos de archivo que Ozone PDF guarda. Cualquier otro se rechaza.
+const EXTENSIONES: &[&str] = &["pdf", "docx", "png", "jpg", "jpeg", "txt"];
+
+/// Revisa que la ruta sea absoluta, de un tipo que Ozone guarda y fuera de las carpetas del
+/// sistema (Windows, programas, inicio automático), para que nunca se pueda escribir ahí.
+fn ruta_permitida(p: &std::path::Path) -> Result<(), String> {
+    if !p.is_absolute() || p.file_name().is_none() {
+        return Err("RUTA".into());
+    }
+    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+    if !EXTENSIONES.contains(&ext.as_str()) {
+        return Err("TIPO".into());
+    }
+    let s = normalizar(&p.to_string_lossy());
+    let sistema = std::env::var("SystemRoot").map(|r| normalizar(&r) + "/").unwrap_or_default();
+    let prohibidas = ["/program files/", "/program files (x86)/", "/programdata/microsoft/", "/start menu/programs/startup",
+        "/library/launchagents/", "/library/launchdaemons/", "/.config/autostart/"];
+    let unix = ["/etc/", "/usr/", "/bin/", "/sbin/", "/boot/", "/system/", "/proc/", "/dev/"];
+    if (!sistema.is_empty() && s.starts_with(&sistema))
+        || prohibidas.iter().any(|x| s.contains(x))
+        || unix.iter().any(|x| s.starts_with(x))
+    {
+        return Err("SISTEMA".into());
+    }
+    Ok(())
+}
+
+/// Escribe primero un archivo temporal en la misma carpeta y después lo renombra: si se corta la
+/// luz o se cuelga a mitad de camino, el archivo de destino (que puede ser el original) queda intacto.
+fn escribir_seguro(destino: &std::path::Path, datos: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let nombre = destino.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let tmp = destino.with_file_name(format!("~{nombre}.ozone-tmp"));
+    let r = (|| {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(datos)?;
+        f.sync_all()?;
+        drop(f);
+        std::fs::rename(&tmp, destino)
+    })();
+    if r.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    r
+}
+
+/// Traduce el error del sistema a un código que la pantalla sabe explicar.
+fn codigo_error(e: &std::io::Error) -> String {
+    use std::io::ErrorKind::*;
+    match (e.kind(), e.raw_os_error()) {
+        (_, Some(32 | 33)) => "EN_USO".into(), // Windows: el archivo está abierto en otro programa
+        (PermissionDenied, _) => "PERMISO".into(),
+        (StorageFull, _) | (_, Some(28 | 112)) => "SIN_ESPACIO".into(),
+        (NotFound, _) => "CARPETA".into(),
+        _ => format!("ESCRIBIR: {e}"),
+    }
+}
+
+/// Guarda un archivo de forma segura (ver escribir_seguro).
+#[tauri::command]
+fn guardar_archivo(request: tauri::ipc::Request) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(datos) = request.body() else {
+        return Err("CUERPO".into());
+    };
+    let ruta = request
+        .headers()
+        .get("ruta")
+        .and_then(|v| v.to_str().ok())
+        .and_then(desescapar)
+        .ok_or_else(|| "RUTA".to_string())?;
+    let destino = std::path::PathBuf::from(&ruta);
+    ruta_permitida(&destino)?;
+    escribir_seguro(&destino, datos).map_err(|e| codigo_error(&e))
+}
+
+/// De estos nombres, cuáles ya existen en la carpeta (para no pisarlos sin preguntar).
+#[tauri::command]
+fn archivos_existentes(carpeta: String, nombres: Vec<String>) -> Vec<String> {
+    let base = std::path::Path::new(&carpeta);
+    nombres.into_iter().filter(|n| base.join(n).exists()).collect()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -144,7 +248,7 @@ pub fn run() {
             let _ = app;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![archivo_inicial, carpeta_nube, origen_instalacion])
+        .invoke_handler(tauri::generate_handler![archivo_inicial, carpeta_nube, origen_instalacion, guardar_archivo, archivos_existentes])
         .build(tauri::generate_context!())
         .expect("no se pudo iniciar Ozone PDF");
     app.run(|_app, _evento| {
@@ -171,7 +275,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod pruebas {
-    use super::carpeta_nube;
+    use super::{carpeta_nube, desescapar, escribir_seguro, ruta_permitida};
     #[test]
     fn reconoce_carpetas_de_nube() {
         assert!(carpeta_nube(r"C:\Users\nico\OneDrive\Escritorio\a.pdf".into()).is_some());
@@ -182,5 +286,34 @@ mod pruebas {
         assert!(carpeta_nube("/Users/nico/Library/Mobile Documents/com~apple~CloudDocs/a.pdf".into()).is_some());
         assert!(carpeta_nube(r"C:\Users\nico\Documents\a.pdf".into()).is_none());
         assert!(carpeta_nube(r"D:\Trabajo\Mega proyecto\a.pdf".into()).is_none());
+    }
+
+    #[test]
+    fn desescapa_rutas_con_acentos() {
+        assert_eq!(desescapar("C%3A%5CUsers%5CNicol%C3%A1s%5Ca%C3%B1o.pdf").as_deref(), Some(r"C:\Users\Nicolás\año.pdf"));
+        assert_eq!(desescapar("%ZZ"), None);
+        assert_eq!(desescapar("%4"), None);
+    }
+
+    #[test]
+    fn no_escribe_en_carpetas_del_sistema_ni_otros_tipos() {
+        use std::path::Path;
+        assert!(ruta_permitida(Path::new("/etc/passwd.pdf")).is_err());
+        assert!(ruta_permitida(Path::new("/home/nico/.config/autostart/x.pdf")).is_err());
+        assert!(ruta_permitida(Path::new("/home/nico/doc.exe")).is_err());
+        assert!(ruta_permitida(Path::new("doc.pdf")).is_err());
+        assert!(ruta_permitida(Path::new("/home/nico/Documentos/expediente.pdf")).is_ok());
+    }
+
+    #[test]
+    fn guarda_con_temporal_y_reemplaza() {
+        let dir = std::env::temp_dir().join(format!("ozone-prueba-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("a.pdf");
+        std::fs::write(&f, b"viejo").unwrap();
+        escribir_seguro(&f, b"nuevo").unwrap();
+        assert_eq!(std::fs::read(&f).unwrap(), b"nuevo");
+        assert!(std::fs::read_dir(&dir).unwrap().count() == 1, "no queda el temporal");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

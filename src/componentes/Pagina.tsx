@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Move } from "lucide-react";
+import Campos from "./Campos";
 import { motor, type Anotacion, type InfoPagina, type Punto, type Rect } from "../motor/motor";
 
 export type Herramienta =
@@ -23,6 +24,8 @@ type Props = {
   alSeleccionar: (s: Seleccion) => void;
   alTerminarTexto: (texto: string | null, dx?: number, dy?: number) => void; // dx/dy: si se movió el cuadro (en puntos del PDF)
   alEditarTexto: (a: Anotacion) => void; // tocar un texto ya puesto lo abre para cambiarlo
+  alCompletarCampo: (i: number, valor: string) => void; // campos de formulario
+  alAlternarCampo: (i: number) => void;
 };
 
 export type Accion =
@@ -219,6 +222,11 @@ export default function Pagina(p: Props) {
         onPointerUp={arriba}
         onPointerCancel={() => setArrastre(null)}
       >
+        {visible && p.herramienta === "seleccionar" && (
+          <Campos indice={p.indice} info={p.info} zoom={p.zoom} version={p.version}
+            alCompletar={p.alCompletarCampo} alAlternar={p.alAlternarCampo} />
+        )}
+
         {p.anotaciones.filter((a) => a.tipo === "Redact").map((a) => (
           <div key={a.id} className="censura-pendiente" style={aCss(a.r)} />
         ))}
