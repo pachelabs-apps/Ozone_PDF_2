@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Versión a probar (por ejemplo 2.1.12)"
+        description: "Versión a probar (por ejemplo 2.1.13)"
         required: true
-        default: "2.1.12"
+        default: "2.1.13"
       mac:
         description: "Tipo de Mac"
         type: choice
