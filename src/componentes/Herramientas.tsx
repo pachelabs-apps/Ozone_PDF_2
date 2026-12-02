@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { registrar } from "../registro";
 import {
   Combine, Scissors, FileOutput, Minimize2, Lock, Stamp, ListOrdered, Scaling, FileImage, FileText, Eraser, Camera, X, ArrowLeft,
-  RotateCw, Trash2, ArrowDownUp, Images, LockOpen, Search, ScanText, FileSearch, FileType2, FilePenLine,
+  RotateCw, Trash2, ArrowDownUp, Images, LockOpen, Search, ScanText, FileSearch, FileType2,
 } from "lucide-react";
 import { T } from "../i18n";
 import { motor, type InfoDoc, type Seguridad } from "../motor/motor";
@@ -17,7 +17,7 @@ export type IdHerramienta =
 export type Categoria = "a_pdf" | "desde_pdf" | "ocr" | "organizar" | "ajustar" | "seguridad";
 export const CATEGORIAS: { id: Categoria; titulo: string; ayuda: string }[] = [
   { id: "a_pdf", titulo: "Convertir a PDF", ayuda: "De Word, de fotos o del papel, a PDF." },
-  { id: "desde_pdf", titulo: "Convertir el PDF", ayuda: "Pasalo a Word, a imágenes o a texto." },
+  { id: "desde_pdf", titulo: "Convertir el PDF", ayuda: "Pasalo a imágenes o a texto." },
   { id: "ocr", titulo: "Reconocer texto (OCR)", ayuda: "Para escaneos y fotos de documentos." },
   { id: "organizar", titulo: "Organizar páginas", ayuda: "Uní, separá, girá y ordená." },
   { id: "ajustar", titulo: "Achicar y ajustar", ayuda: "Peso, tamaño de hoja, números y sellos." },
@@ -31,7 +31,6 @@ export const LISTA: Item[] = [
   { id: "word2pdf", icono: FileType2, nombre: "Word a PDF", desc: "Pasá un documento de Word (.docx) a PDF.", grupo: "rapida", categoria: "a_pdf", palabras: "word docx doc convertir documento office" },
   { id: "img2pdf", icono: Images, nombre: "Imagen a PDF", desc: "Juntá fotos o escaneos (JPG, PNG) en un PDF.", grupo: "rapida", categoria: "a_pdf", palabras: "jpg png imagenes fotos convertir" },
   { id: "escanear", icono: Camera, nombre: "Fotos a PDF", desc: "Escaneá con la cámara, como un escáner.", grupo: "rapida", categoria: "a_pdf", palabras: "escanear escaner camara foto celular" },
-  { id: "pdf2word", icono: FilePenLine, nombre: "PDF a Word", desc: "Pasalo a un .docx para editarlo en Word.", grupo: "rapida", categoria: "desde_pdf", palabras: "word docx doc convertir editar office" },
   { id: "imagenes", icono: FileImage, nombre: "PDF a imágenes", desc: "Cada página como JPG o PNG.", grupo: "rapida", categoria: "desde_pdf", palabras: "jpg png foto convertir" },
   { id: "texto", icono: FileText, nombre: "PDF a texto", desc: "Copiá todo el texto a un .txt.", grupo: "rapida", categoria: "desde_pdf", palabras: "txt copiar extraer texto" },
   { id: "buscable", icono: FileSearch, nombre: "Hacer buscable un PDF", desc: "Que un PDF escaneado se pueda buscar y copiar (OCR).", grupo: "rapida", categoria: "ocr", palabras: "ocr escaneado reconocer texto buscar copiar seleccionar leer" },

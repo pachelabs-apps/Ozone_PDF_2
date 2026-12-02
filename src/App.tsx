@@ -465,7 +465,7 @@ export default function App() {
       case "firmar": return conDocumento(() => elegirHerramienta("firma"));
       case "anotar": return conDocumento(() => elegirHerramienta("resaltar"));
       case "escribir": return conDocumento(() => elegirHerramienta("texto"));
-      case "word2pdf": case "pdf2word": case "img2pdf": case "imagenes": return abrirRapida(id);
+      case "word2pdf": case "img2pdf": case "imagenes": case "texto": return abrirRapida(id);
       case "censurar": return conDocumento(() => elegirHerramienta("censurar"));
       case "escanear": return abrirEscaner();
       case "unir": return abrirRapida("unir");

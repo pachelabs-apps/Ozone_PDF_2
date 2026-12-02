@@ -349,6 +349,7 @@ const TEXTOS: Record<string, Fila> = {
   "Organizar y mandar": { en: "Organize and send", de: "Organisieren und versenden", zh: "整理和发送", ja: "整理して送る", ru: "Упорядочить и отправить" },
   "PDF a Word": { en: "PDF to Word", de: "PDF in Word", zh: "PDF 转 Word", ja: "PDF を Word に", ru: "PDF в Word" },
   "Para escaneos y fotos de documentos.": { en: "For scans and photos of documents.", de: "Für Scans und Fotos von Dokumenten.", zh: "适用于扫描件和文件照片。", ja: "スキャンや書類の写真向け。", ru: "Для сканов и фотографий документов." },
+  "Pasalo a imágenes o a texto.": { en: "Turn it into images or text.", de: "Mach daraus Bilder oder Text.", zh: "转换为图片或文本。", ja: "画像・テキストに変換。", ru: "Превратите в изображения или текст." },
   "Pasalo a Word, a imágenes o a texto.": { en: "Turn it into Word, images or text.", de: "Mach daraus Word, Bilder oder Text.", zh: "转换为 Word、图片或文本。", ja: "Word・画像・テキストに変換。", ru: "Превратите в Word, изображения или текст." },
   "Pasalo a un .docx para editarlo en Word.": { en: "Turn it into a .docx to edit in Word.", de: "Mach daraus eine .docx zum Bearbeiten in Word.", zh: "转换为 .docx，在 Word 中编辑。", ja: ".docx にして Word で編集。", ru: "Преобразуйте в .docx, чтобы редактировать в Word." },
   "Pasá un documento de Word (.docx) a PDF.": { en: "Turn a Word document (.docx) into a PDF.", de: "Wandle ein Word-Dokument (.docx) in ein PDF um.", zh: "把 Word 文档（.docx）转换为 PDF。", ja: "Word 文書（.docx）を PDF に変換。", ru: "Преобразуйте документ Word (.docx) в PDF." },

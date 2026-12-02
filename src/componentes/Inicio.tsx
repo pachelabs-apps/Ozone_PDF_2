@@ -1,4 +1,4 @@
-import { Camera, FolderOpen, LayoutGrid, ShieldCheck, Coffee, RefreshCw, Minimize2, Combine, Scissors, Lock, FileType2, FilePenLine, Images, FileImage, Signature, Highlighter, Type, EyeOff } from "lucide-react";
+import { Camera, FolderOpen, LayoutGrid, ShieldCheck, Coffee, RefreshCw, Minimize2, Combine, Scissors, Lock, FileType2, FileText, Images, FileImage, Signature, Highlighter, Type, EyeOff } from "lucide-react";
 import { T } from "../i18n";
 import { abrirEnlace } from "../archivos";
 import { marca, esOrganismo } from "../marca";
@@ -15,9 +15,9 @@ const GRUPOS_INICIO: { titulo: string; ayuda: string; tareas: Tarea[] }[] = [
   ] },
   { titulo: "Convertir", ayuda: "Te dan un archivo nuevo, sin tocar el original.", tareas: [
     { id: "word2pdf", icono: FileType2, titulo: "Word a PDF" },
-    { id: "pdf2word", icono: FilePenLine, titulo: "PDF a Word" },
     { id: "img2pdf", icono: Images, titulo: "Imagen a PDF" },
     { id: "imagenes", icono: FileImage, titulo: "PDF a imágenes" },
+    { id: "texto", icono: FileText, titulo: "PDF a texto" },
   ] },
   { titulo: "Editar y firmar", ayuda: "Abrí un PDF y trabajá sobre él.", tareas: [
     { id: "firmar", icono: Signature, titulo: "Firmar un documento" },
