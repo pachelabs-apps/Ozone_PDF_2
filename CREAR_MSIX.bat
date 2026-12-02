@@ -19,10 +19,7 @@ echo     Paquete MSIX de Ozone PDF %VERSION%
 echo  ==========================================
 echo.
 
-if not exist "src-tauri\target\release\ozone-pdf.exe" (
-  echo  Falta el programa compilado. Ejecuta primero CREAR_INSTALADOR.bat.
-  goto fin_error
-)
+rem (el programa se compila mas abajo, en el paso 2b)
 
 rem ---------- 1. Identidad de la Store (la misma de la version 1) ----------
 rem msix_identidad.txt: linea 1 = Package/Identity/Name, linea 2 = Package/Identity/Publisher,
