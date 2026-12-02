@@ -77,6 +77,7 @@ export default function App() {
   const [textoAbierto, setTextoAbierto] = useState<{ pagina: number; x: number; y: number; id?: number; inicial?: string; tam?: number; colorRgb?: number[]; color?: string } | null>(null);
   const [actual, setActual] = useState(0);
   const [arrastrandoArchivo, setArrastrandoArchivo] = useState(false);
+  const apagarArrastre = useRef<number | undefined>(undefined);
   const [ocupado, setOcupado] = useState(false);
   const [intro, setIntro] = useState(() => !window.matchMedia("(prefers-reduced-motion: reduce)").matches && !leerA11y().movimiento);
   useEffect(() => {
@@ -809,8 +810,20 @@ export default function App() {
   return (
     <div
       className={"app" + (arrastrandoArchivo ? " app--soltando" : "") + (intro ? " con-intro" : "") + (doc ? " con-doc" : "")}
-      onDragOver={(e) => { e.preventDefault(); if (!rapida && e.dataTransfer.types.includes("Files")) setArrastrandoArchivo(true); }}
-      onDragLeave={(e) => { if (e.currentTarget === e.target) setArrastrandoArchivo(false); }}
+      onDragOver={(e) => {
+        e.preventDefault();
+        if (rapida || !e.dataTransfer.types.includes("Files")) return;
+        setArrastrandoArchivo(true);
+        // mientras el archivo está encima, el navegador repite dragover sin parar; si deja de llegar
+        // (salió de la ventana sin soltarlo), el marco se apaga solo
+        window.clearTimeout(apagarArrastre.current);
+        apagarArrastre.current = window.setTimeout(() => setArrastrandoArchivo(false), 700);
+      }}
+      onDragLeave={(e) => {
+        // salió de la ventana (no hacia otro elemento de adentro)
+        const hacia = e.relatedTarget as Node | null;
+        if (!hacia || !e.currentTarget.contains(hacia)) { window.clearTimeout(apagarArrastre.current); setArrastrandoArchivo(false); }
+      }}
       onDrop={async (e) => {
         e.preventDefault();
         setArrastrandoArchivo(false);

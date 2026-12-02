@@ -286,7 +286,7 @@ html.tema-oscuro .boton--peligro { background: #EDEEF1; color: #111; }
 }
 .labcin-app__acciones .labcin-app__ocultar { background: transparent; color: var(--tinta-suave); font-weight: 400; padding: 5px 2px; }
 /* asistente con imagen (logo o mascota de un organismo): se mueve suave cuando habla */
-.labcin-app__imagen { display: block; margin-left: auto; width: 76px; height: 76px; padding: 0; border: 0; background: none; cursor: pointer;
+.labcin-app__imagen { display: block; margin-left: auto; width: 52px; height: 52px; padding: 0; border: 0; background: none; cursor: pointer;
   filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .22)); animation: asistente-entra .6s var(--rebote) both; }
 .labcin-app__imagen img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .labcin-app__imagen--habla img { animation: asistente-habla .9s ease; }
@@ -298,7 +298,7 @@ html.tema-oscuro .boton--peligro { background: #EDEEF1; color: #111; }
 @keyframes asistente-festeja { 40% { transform: translateY(-14px) scale(1.08); } }
 .labcin-volver__imagen { width: 24px; height: 24px; object-fit: contain; }
 html.a11y-sin-movimiento .labcin-app__imagen, html.a11y-sin-movimiento .labcin-app__imagen img { animation: none; }
-@media (max-width: 760px) { .labcin-app__imagen { width: 56px; height: 56px; } }
+@media (max-width: 760px) { .labcin-app__imagen { width: 44px; height: 44px; } }
 .labcin-volver {
   position: fixed; right: 16px; bottom: 16px; z-index: 25; width: 44px; height: 44px; border-radius: 50%;
   display: grid; place-items: center; border: 1px solid var(--borde); background: var(--panel); color: var(--rojo); box-shadow: var(--sombra);
