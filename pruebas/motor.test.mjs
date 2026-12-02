@@ -167,3 +167,14 @@ test("PDF a Word: un recuadro alrededor de un texto no es una tabla", async () =
   const caja = { h: [{ y: 100, a: 50, b: 300 }, { y: 150, a: 50, b: 300 }], v: [{ x: 50, a: 100, b: 150 }, { x: 300, a: 100, b: 150 }] };
   assert.deepEqual(buscarTablas(caja), []);
 });
+
+test("PDF a Word: las fotos pasan al .docx", async () => {
+  const { armarDocx } = await import("../src/word.ts");
+  const d = abrir(pdfDePrueba(2, { imagen: 400 }));
+  const paginas = H.aWord(mupdf, d);
+  d.destroy();
+  assert.deepEqual(paginas.map((p) => p.bloques.filter((b) => b.tipo === "i").length), [1, 1], "una foto por página");
+  const zip = armarDocx(paginas);
+  const nombres = new TextDecoder("latin1").decode(zip).match(/word\/media\/[^\x00"]+?\.(png|jpe?g)/g) || [];
+  assert.ok(new Set(nombres).size >= 2, "las fotos van dentro del .docx");
+});

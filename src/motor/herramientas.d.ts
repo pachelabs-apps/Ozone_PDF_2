@@ -1,3 +1,4 @@
+export const OPCIONES_GUARDAR: string;
 export function rotarPagina(doc: any, i: number, grados: number): void;
 export function moverPagina(doc: any, de: number, a: number): void;
 export function borrarPaginas(doc: any, indices: number[]): void;

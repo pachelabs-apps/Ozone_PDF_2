@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { registrar } from "../registro";
-import { Camera, ImagePlus, RotateCw, Trash2, X, ChevronLeft, ChevronRight, Check, ArrowLeft } from "lucide-react";
+import { Camera, ImagePlus, RotateCw, Trash2, X, ChevronLeft, ChevronRight, Check, ArrowLeft, ZoomIn } from "lucide-react";
+import VisorHoja from "./VisorHoja";
 import { T } from "../i18n";
 import type { Filtro } from "./escaner.worker";
 
@@ -122,6 +123,7 @@ export default function Escaner(p: {
 }) {
   const [fotos, setFotos] = useState<Foto[]>([]);
   const [editando, setEditando] = useState<number | null>(null);
+  const [viendo, setViendo] = useState<number | null>(null); // hoja abierta de cerca (con zoom)
   const [camara, setCamara] = useState(false);
   const [trabajando, setTrabajando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -286,7 +288,7 @@ export default function Escaner(p: {
                   </button>
                 ))}
               </div>
-              <p className="escaner__ayuda">{T("Tocá una hoja para ajustar las esquinas o el filtro.")}</p>
+              <p className="escaner__ayuda">{T("Tocá una hoja para ajustar las esquinas o el filtro. Con la lupa la ves de cerca.")}</p>
               <ol className="escaner__lista">
                 {fotos.map((f, i) => (
                   <li key={f.id} className="escaner__hoja">
@@ -296,6 +298,7 @@ export default function Escaner(p: {
                     </button>
                     <div className="escaner__mover">
                       <button className="icono icono--claro" disabled={i === 0} onClick={() => mover(i, -1)} aria-label="←"><ChevronLeft size={18} /></button>
+                      <button className="icono icono--claro" disabled={!f.resultado} onClick={() => setViendo(i)} aria-label={T("Ver de cerca")} title={T("Ver de cerca")}><ZoomIn size={17} /></button>
                       <button className="icono icono--claro" onClick={() => borrar(i)} aria-label={T("Borrar")}><Trash2 size={17} /></button>
                       <button className="icono icono--claro" disabled={i === fotos.length - 1} onClick={() => mover(i, 1)} aria-label="→"><ChevronRight size={18} /></button>
                     </div>
@@ -327,6 +330,9 @@ export default function Escaner(p: {
         </footer>
       )}
 
+      {viendo !== null && fotos[viendo]?.resultado && (
+        <VisorHoja url={fotos[viendo].resultado!.url} numero={viendo + 1} alCerrar={() => setViendo(null)} />
+      )}
       {trabajando && <div className="escaner__trabajando" role="status"><span className="giro" /> {T("Procesando…")}</div>}
     </div>
   );

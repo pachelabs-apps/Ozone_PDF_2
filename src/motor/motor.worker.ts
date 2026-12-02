@@ -4,6 +4,7 @@ import * as mupdf from "mupdf";
 // @ts-ignore módulo JS propio
 import { ajustarPaginas, agregarImagenes } from "./paginas.js";
 import * as H from "./herramientas.js";
+import { OPCIONES_GUARDAR } from "./herramientas.js";
 import * as F from "./formulario.js";
 
 type Punto = [number, number];
@@ -489,7 +490,7 @@ const ops = {
   agregarCapaTexto({ i, pdf }: { i: number; pdf: Uint8Array }) { H.agregarCapaTexto(mupdf, documento(), i, pdf); return true; },
 
   guardar({ clave, quitarClave }: { clave?: string; quitarClave?: boolean } = {}) {
-    let opciones = "garbage=compact,compress=yes";
+    let opciones = OPCIONES_GUARDAR;
     // la misma contraseña con la que se abrió: se conserva el cifrado tal cual (y las restricciones del autor).
     // Así también funciona una contraseña con comas, que no se puede escribir en las opciones.
     if (clave && clave === claveUsada) { /* encrypt=keep es lo predeterminado */ }

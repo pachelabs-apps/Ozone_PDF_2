@@ -27,6 +27,8 @@ jobs:
         run: npm run build
       - name: Motor PDF
         run: npm test
+      - name: Conservación de datos con PDF reales (formularios, firmas, notas, adjuntos)
+        run: npm run probar:pdfs
       - name: Instalar el navegador de prueba
         run: |
           npm i --no-save playwright@1.63.0

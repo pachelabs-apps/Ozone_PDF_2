@@ -11,6 +11,7 @@
     "cambiar-version": "node scripts/version.mjs",
     "test": "node --test pruebas/motor.test.mjs pruebas/app-logica.test.mjs",
     "probar:app": "node --test pruebas/app.test.mjs",
+    "probar:pdfs": "node pruebas/corpus/bajar.mjs && node pruebas/conservacion.mjs",
     "tauri": "tauri"
   },
   "author": "Nicolás Pacheco (Pache Labs)",

@@ -90,6 +90,7 @@ export function hayVoz() {
 
 // Tema claro u oscuro: "auto" sigue al sistema. Se guarda solo en este equipo.
 export type Tema = "auto" | "claro" | "oscuro";
+export const NOMBRE_TEMA: Record<Tema, string> = { auto: "Automático", claro: "Claro", oscuro: "Oscuro" };
 const CLAVE_TEMA = "ozone.tema";
 const sistemaOscuro = window.matchMedia("(prefers-color-scheme: dark)");
 let temaActual: Tema = "auto";

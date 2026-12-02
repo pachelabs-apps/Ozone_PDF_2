@@ -24,14 +24,79 @@ function contenido(pagina) {
   return out;
 }
 
+// Mueve las anotaciones de una página (notas, resaltados, firmas, campos de formulario) con la
+// transformación `mat` que se le aplicó al contenido. Su apariencia (AP) gira con la página: se le
+// suma la parte de giro y escala a su /Matrix, y el visor la ubica en el /Rect nuevo.
+function moverAnotaciones(doc, pagina, mat, rot) {
+  const anots = pagina.get("Annots");
+  if (!anots || !anots.isArray()) return;
+  const [a, b, c, d, e, f] = mat;
+  const pt = (x, y) => [a * x + c * y + e, b * x + d * y + f];
+  const escala = Math.hypot(a, b);
+  const numeros = (arr) => { const r = []; for (let i = 0; i < arr.length; i++) r.push(arr.get(i).asNumber()); return r; };
+  const puntos = (lista) => { const r = []; for (let i = 0; i + 1 < lista.length; i += 2) r.push(...pt(lista[i], lista[i + 1])); return r; };
+  const rect = (v) => {
+    const [x0, y0, x1, y1] = numeros(v);
+    const p = [pt(x0, y0), pt(x1, y0), pt(x1, y1), pt(x0, y1)];
+    const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]);
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  };
+  // la apariencia gira y se escala igual que el contenido (sin la traslación: la ubica el Rect)
+  const apariencia = (ap) => {
+    const ajustar = (st) => {
+      if (!st || !st.isStream()) return;
+      const m = st.get("Matrix");
+      const [ma, mb, mc, md, me, mf] = m && m.isArray() ? numeros(m) : [1, 0, 0, 1, 0, 0];
+      st.put("Matrix", [ma * a + mb * c, ma * b + mb * d, mc * a + md * c, mc * b + md * d, me * a + mf * c, me * b + mf * d]);
+    };
+    for (const k of ["N", "R", "D"]) {
+      const v = ap.get(k);
+      if (!v || v.isNull()) continue;
+      if (v.isStream()) ajustar(v);
+      else if (v.isDictionary()) v.forEach((x) => ajustar(x.resolve())); // estados de casillas y radios
+    }
+  };
+  const hechas = new Set();
+  for (let i = 0; i < anots.length; i++) {
+    const ref = anots.get(i);
+    if (ref.isIndirect()) { if (hechas.has(ref.asIndirect())) continue; hechas.add(ref.asIndirect()); }
+    const an = ref.resolve();
+    if (!an.isDictionary()) continue;
+    const r0 = an.get("Rect");
+    if (r0 && r0.isArray() && r0.length >= 4) an.put("Rect", rect(r0));
+    const qp = an.get("QuadPoints");
+    if (qp && qp.isArray()) an.put("QuadPoints", puntos(numeros(qp)));
+    for (const k of ["Vertices", "L", "CL"]) {
+      const v = an.get(k);
+      if (v && v.isArray()) an.put(k, puntos(numeros(v)));
+    }
+    const ink = an.get("InkList");
+    if (ink && ink.isArray()) {
+      const nuevo = doc.newArray();
+      for (let j = 0; j < ink.length; j++) nuevo.push(puntos(numeros(ink.get(j))));
+      an.put("InkList", nuevo);
+    }
+    const rd = an.get("RD");
+    if (rd && rd.isArray()) an.put("RD", numeros(rd).map((x) => x * escala));
+    const ap = an.get("AP");
+    if (ap && ap.isDictionary()) apariencia(ap);
+    // un campo pensado para una página girada se endereza junto con la página
+    const mk = an.get("MK");
+    if (rot && mk && mk.isDictionary()) {
+      const rr = mk.get("R");
+      mk.put("R", ((((rr && rr.isNumber() ? rr.asNumber() : 0) - rot) % 360) + 360) % 360);
+    }
+  }
+}
+
 // opciones: { tamano: "a4" | "carta", margen: puntos, orientacion: "auto" | "vertical" }
 export function ajustarPaginas(mupdf, doc, opciones) {
   // tamano "original": cada página conserva su tamaño (solo se agregan márgenes o se endereza)
   const original = opciones.tamano === "original";
   const [A, B] = TAMANOS[opciones.tamano] || TAMANOS.a4;
   const m = Math.max(0, Math.min(opciones.margen || 0, 5 * 28.3465));
-  // las anotaciones se fijan al contenido para que no se pierdan al rearmar las páginas
-  doc.bake(true, true);
+  // las notas y los campos NO se aplanan: se mueven con la misma escala y posición que el contenido
+  // (ver moverAnotaciones), así un formulario sigue siendo editable y sus valores no se pierden
   const n = doc.countPages();
   let cambiadas = 0;
   for (let i = 0; i < n; i++) {
@@ -76,9 +141,17 @@ export function ajustarPaginas(mupdf, doc, opciones) {
     });
     const f = (v) => (Math.abs(v) < 1e-6 ? "0" : v.toFixed(4));
     const cmd = `q ${mat.map(f).join(" ")} cm /OzPag Do Q`;
-    const nueva = doc.addPage([0, 0, W, H], 0, { XObject: { OzPag: forma } }, cmd);
-    doc.insertPage(i, nueva);
-    doc.deletePage(i + 1);
+    // la misma página, con su contenido dentro de la hoja nueva (se conservan sus notas y campos)
+    const res = doc.newDictionary();
+    const xo = doc.newDictionary();
+    xo.put("OzPag", forma);
+    res.put("XObject", xo);
+    obj.put("Resources", res);
+    obj.put("Contents", doc.addStream(cmd, {}));
+    obj.put("MediaBox", [0, 0, W, H]);
+    for (const k of ["CropBox", "TrimBox", "BleedBox", "ArtBox"]) obj.delete(k);
+    obj.put("Rotate", 0);
+    moverAnotaciones(doc, obj, mat, r);
     cambiadas++;
   }
   return cambiadas;

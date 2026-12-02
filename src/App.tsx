@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { registrar } from "./registro";
 import {
-  FolderOpen, Save, Undo2, Underline, EyeOff, Trash2, FileText, ZoomIn, ZoomOut, MoveHorizontal, Languages, Scaling, LayoutGrid, Lock, Accessibility, Search, X, House, BadgeCheck, ShieldAlert, Files, ChevronDown, Stamp, ListOrdered, RefreshCw, Sun, Moon, SunMoon, Settings, RotateCw, ArrowDownUp,
+  Underline, Files,
 } from "lucide-react";
 import Paleta, { type Comando } from "./componentes/Paleta";
 import AccesibilidadPanel from "./componentes/Accesibilidad";
-import { leerA11y, aplicarA11y, type A11y, leerTema, aplicarTema, type Tema } from "./accesibilidad";
+import { leerA11y, aplicarA11y, type A11y, leerTema, aplicarTema, type Tema, NOMBRE_TEMA } from "./accesibilidad";
 import Rapida from "./componentes/Rapida";
 import Herramientas, { LISTA, type IdHerramienta, type OpcionesGuardado } from "./componentes/Herramientas";
 import Escaner from "./escaner/Escaner";
@@ -15,15 +15,22 @@ import Pagina, { type Accion, type Herramienta, type Seleccion } from "./compone
 import Miniaturas from "./componentes/Miniaturas";
 import Carril from "./componentes/Carril";
 import FirmaModal, { firmaGuardada, type Firma } from "./componentes/FirmaModal";
-import { protegerOriginal, abrirEnlace, origenInstalacion, paginaActualizaciones, abrirConDialogo, archivoInicial, alLlegarArchivo, desdeArchivo, guardarConDialogo, guardarArchivo, releer, enApp, type Abierto } from "./archivos";
-import { textoDelRegistro, cantidadEnRegistro } from "./registro";
-import { T, IDIOMAS, idioma, cambiarIdioma, type Idioma } from "./i18n";
+import { protegerOriginal, abrirEnlace, origenInstalacion, paginaActualizaciones, abrirConDialogo, archivoInicial, alLlegarArchivo, desdeArchivo, guardarConDialogo, releer, enApp, type Abierto } from "./archivos";
+import { T, idioma, cambiarIdioma, type Idioma } from "./i18n";
 import Labcin, { type EventoLabcin, textosAsistente } from "./labcin/Labcin";
 import { marca, esOrganismo } from "./marca";
 import Inicio from "./componentes/Inicio";
 import ModalClave from "./componentes/ModalClave";
+import Intro from "./componentes/Intro";
+import BarraSuperior from "./componentes/BarraSuperior";
+import BarraEditor from "./componentes/BarraEditor";
+import { armarComandos } from "./app/comandos";
+import MenuAjustes from "./componentes/MenuAjustes";
+import AvisoSeguridad from "./componentes/modales/AvisoSeguridad";
+import PreguntaGuardar from "./componentes/modales/PreguntaGuardar";
+import ConfirmarCensura from "./componentes/modales/ConfirmarCensura";
 import { usePellizco } from "./usePellizco";
-import { COLORES, COLOR_RESALTE, HERRAMIENTAS, TIP_HERRAMIENTA, CON_COLOR, GRANDE } from "./app/editor";
+import { COLORES, COLOR_RESALTE, HERRAMIENTAS, TIP_HERRAMIENTA, GRANDE } from "./app/editor";
 import { type Paso, deshacerPaso, sinAnotacion } from "./app/historial";
 import { atajo, type EstadoAtajos } from "./app/atajos";
 
@@ -92,6 +99,7 @@ export default function App() {
   const [panelA11y, setPanelA11y] = useState(false);
   const [ajustes, setAjustes] = useState(false); // menú del engranaje (en el celular: idioma, tema, accesibilidad)
   function cambiarA11y(a: A11y) { setA11y(a); aplicarA11y(a); }
+  function elegirIdioma(i: Idioma) { cambiarIdioma(i); refrescarIdioma(i); }
   const [guardado, setGuardado] = useState<OpcionesGuardado>({});
   const [abiertoConClave, setAbiertoConClave] = useState(false);
   const claveOriginal = useRef<string | null>(null);
@@ -469,38 +477,6 @@ export default function App() {
     }
   }
 
-  const SINONIMOS: Record<string, string> = {
-    firma: "firmar rubricar sign", resaltar: "marcar destacar", subrayar: "linea", tachar: "rayar", texto: "escribir agregar",
-    recuadro: "cuadro rectangulo", dibujar: "lapiz mano alzada flecha circulo", censurar: "tapar ocultar dni cbu privado",
-    seleccionar: "mover cursor", unir: "juntar combinar merge", dividir: "separar cortar partir split", extraer: "sacar copiar",
-    comprimir: "achicar reducir peso liviano whatsapp mail", clave: "proteger contrasena candado seguridad password",
-    marca: "sello borrador confidencial", numerar: "numero paginar", ajustar: "a4 tamano margenes carta",
-    imagenes: "jpg png foto", limpiar: "privacidad metadatos autor", escanear: "camara foto escaner",
-  };
-
-  function comandos(): Comando[] {
-    const lista: Comando[] = [];
-    if (doc) for (const h of HERRAMIENTAS)
-      lista.push({ id: "h-" + h.id, titulo: T(h.nombre), desc: T(h.ayuda), icono: h.icono, palabras: SINONIMOS[h.id], accion: () => elegirHerramienta(h.id) });
-    for (const h of LISTA)
-      lista.push({ id: "t-" + h.id, titulo: T(h.nombre), desc: T(h.desc), icono: h.icono, palabras: `${SINONIMOS[h.id] || ""} ${h.palabras || ""}`, deshabilitado: !doc && h.grupo === "editar",
-        accion: () => (h.grupo === "rapida" ? abrirRapida(h.id) : h.id === "ajustar" ? (bloqueado() || setAjustando(true))
-          : conDocumento(() => setPanel({ inicial: h.id }))) });
-    lista.push(
-      { id: "abrir", titulo: T("Abrir"), icono: FolderOpen, palabras: "pdf archivo", accion: () => abrirDialogo() },
-      { id: "tema-claro", titulo: T("Tema claro"), icono: Sun, palabras: "modo blanco dia luz apariencia", accion: () => cambiarTema("claro") },
-      { id: "tema-oscuro", titulo: T("Tema oscuro"), icono: Moon, palabras: "modo negro noche dark apariencia", accion: () => cambiarTema("oscuro") },
-      { id: "tema-auto", titulo: T("Tema automático"), desc: T("Igual que el sistema"), icono: SunMoon, palabras: "modo sistema apariencia", accion: () => cambiarTema("auto") },
-      { id: "actualizar", titulo: T("Buscar actualizaciones"), desc: `Ozone PDF ${__VERSION__}`, icono: RefreshCw, palabras: "version nueva actualizar update", accion: () => buscarActualizaciones() },
-      { id: "cerrar", titulo: T("Cerrar PDF"), desc: T("Volver al inicio"), icono: House, palabras: "salir menu inicio volver atras", deshabilitado: !doc, accion: () => cerrarDocumento() },
-      { id: "guardar", titulo: T("Guardar"), icono: Save, palabras: "descargar exportar", deshabilitado: !doc, accion: () => guardar() },
-      { id: "deshacer", titulo: T("Deshacer"), icono: Undo2, palabras: "volver atras", deshabilitado: !historial.length, accion: deshacer },
-      { id: "registro", titulo: T("Exportar registro de errores"), desc: T("Para mandárselo a soporte ({n} anotados)", { n: cantidadEnRegistro() }), icono: FileText, palabras: "error errores soporte log problema reporte", accion: () => { guardarArchivo(new TextEncoder().encode(textoDelRegistro()), `Ozone PDF - registro ${new Date().toISOString().slice(0, 10)}.txt`).catch((e) => registrar("registro", e)); } },
-      { id: "a11y", titulo: T("Accesibilidad"), icono: Accessibility, palabras: "letra grande contraste voz movimiento", accion: () => setPanelA11y(true) },
-    );
-    return lista;
-  }
-
   // ---------- páginas del mismo tamaño ----------
   async function ajustarPaginas(o: OpcionesAjuste, desdeLabcin = false) {
     setAjustando(false);
@@ -829,7 +805,6 @@ export default function App() {
       await recargar(seleccion.pagina);
     } catch (e) { registrar("cambiarEstiloTexto", e); }
   }
-  const mismoColor = (a?: number[], b?: number[]) => !!a && !!b && a.slice(0, 3).every((v, i) => Math.abs(v - b[i]) < 0.03);
 
   return (
     <div
@@ -844,216 +819,33 @@ export default function App() {
         if (f) cargar(await desdeArchivo(f));
       }}
     >
-      <header className="barra">
-        <div className="marca">
-          <button type="button" className="marca__volver" onClick={() => cerrarDocumento()} disabled={!doc}
-            title={doc ? T("Volver al inicio") : undefined} aria-label={doc ? T("Volver al inicio") : marca.nombre}>
-          <img className="marca__logo" src={marca.logoClaro} alt="" width={34} height={34} />
-          <div className="marca__texto">
-            <strong>{marca.nombre}</strong>
-            <span className="marca__archivo" title={archivo?.nombre}>
-              {archivo ? archivo.nombre + (cambios ? " •" : "") : marca.subtitulo ?? <>Pache<span className="marca__punto">.</span>Labs</>}
-              {guardado.clave && <Lock size={12} className="marca__candado" aria-label={T("Al guardar, el PDF queda con contraseña.")} />}
-              {seguridad?.firma && <BadgeCheck size={13} className="marca__candado" aria-label={T("Con firma digital")} />}
-              {seguridad?.restringido && <ShieldAlert size={13} className="marca__candado" aria-label={T("Con restricciones")} />}
-            </span>
-          </div>
-          </button>
-          {doc && (
-            <button type="button" className="marca__cerrar" onClick={() => cerrarDocumento()} title={T("Cerrar PDF") + " (Ctrl+W)"} aria-label={T("Cerrar PDF")}>
-              <X size={17} />
-            </button>
-          )}
-        </div>
-        <div className="barra__acciones">
-          <button className="icono icono--barra" onClick={() => setPaleta(true)} title={T("Buscar herramienta") + " (Ctrl+K)"} aria-label={T("Buscar herramienta")}>
-            <Search size={19} />
-          </button>
-          <button className="boton boton--suave solo-celular" onClick={() => setAjustes((v) => !v)} aria-expanded={ajustes}
-            title={T("Ajustes")} aria-label={T("Ajustes")}>
-            <Settings size={18} aria-hidden />
-          </button>
-          <button className="icono icono--barra tema-btn solo-compu" onClick={() => cambiarTema()}
-            title={T("Tema: {t}", { t: T(NOMBRE_TEMA[tema]) }) + " — " + T("tocá para cambiar")} aria-label={T("Tema: {t}", { t: T(NOMBRE_TEMA[tema]) })}>
-            {tema === "claro" ? <Sun size={19} /> : tema === "oscuro" ? <Moon size={19} /> : <SunMoon size={19} />}
-            {tema === "auto" && <span className="tema-btn__letra" aria-hidden>A</span>}
-          </button>
-          <button className="icono icono--barra solo-compu" onClick={() => setPanelA11y(true)} title={T("Accesibilidad") + " (Alt+A)"} aria-label={T("Accesibilidad")}>
-            <Accessibility size={20} />
-          </button>
-          <label className="idioma solo-compu" title={T("Idioma")}>
-            <Languages size={17} aria-hidden />
-            <select
-              value={idioma()}
-              aria-label={T("Idioma")}
-              onChange={(e) => { cambiarIdioma(e.target.value as Idioma); refrescarIdioma(e.target.value as Idioma); }}
-            >
-              {IDIOMAS.map((i) => <option key={i.id} value={i.id}>{i.nombre}</option>)}
-            </select>
-          </label>
-          <button className="boton boton--suave" onClick={() => setPanel({ inicial: null })} title={T("Herramientas")} aria-label={T("Herramientas")}>
-            <LayoutGrid size={18} aria-hidden /> <span>{T("Herramientas")}</span>
-          </button>
-          <button className="boton boton--suave" onClick={() => abrirDialogo()} title={T("Abrir")} aria-label={T("Abrir")}>
-            <FolderOpen size={18} aria-hidden /> <span>{T("Abrir")}</span>
-          </button>
-          <button className="boton boton--primario" onClick={() => guardar()} disabled={!doc || ocupado} title={T("Guardar")} aria-label={T("Guardar")}>
-            <Save size={18} aria-hidden /> <span>{T("Guardar")}</span>
-          </button>
-        </div>
-      </header>
+      <BarraSuperior
+        hayDocumento={!!doc} archivo={archivo?.nombre ?? null} cambios={cambios}
+        conClave={!!guardado.clave} firmado={!!seguridad?.firma} restringido={!!seguridad?.restringido}
+        tema={tema} ocupado={ocupado} ajustesAbiertos={ajustes}
+        alInicio={() => cerrarDocumento()} alBuscar={() => setPaleta(true)} alAjustes={() => setAjustes((v) => !v)}
+        alTema={() => cambiarTema()} alAccesibilidad={() => setPanelA11y(true)} alIdioma={elegirIdioma}
+        alHerramientas={() => setPanel({ inicial: null })} alAbrir={() => abrirDialogo()} alGuardar={() => guardar()}
+      />
 
       {ajustes && (
-        <div className="ajustes__fondo" onClick={() => setAjustes(false)}>
-          <div className="ajustes" role="dialog" aria-label={T("Ajustes")} onClick={(e) => e.stopPropagation()}>
-            <label className="ajustes__fila">
-              <span><Languages size={18} aria-hidden /> {T("Idioma")}</span>
-              <select className="campo" value={idioma()}
-                onChange={(e) => { cambiarIdioma(e.target.value as Idioma); refrescarIdioma(e.target.value as Idioma); }}>
-                {IDIOMAS.map((i) => <option key={i.id} value={i.id}>{i.nombre}</option>)}
-              </select>
-            </label>
-            <div className="ajustes__fila">
-              <span>{tema === "oscuro" ? <Moon size={18} aria-hidden /> : <Sun size={18} aria-hidden />} {T("Tema")}</span>
-              <div className="segmentos" role="radiogroup" aria-label={T("Tema")}>
-                {(["claro", "oscuro", "auto"] as Tema[]).map((x) => (
-                  <label key={x}>
-                    <input type="radio" name="tema-celular" checked={tema === x} onChange={() => cambiarTema(x)} />
-                    <span>{T(NOMBRE_TEMA[x])}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-            <button className="ajustes__boton" onClick={() => { setAjustes(false); setPanelA11y(true); }}>
-              <Accessibility size={18} aria-hidden /> {T("Accesibilidad")}
-            </button>
-            <button className="ajustes__boton" onClick={() => { setAjustes(false); buscarActualizaciones(); }}>
-              <RefreshCw size={18} aria-hidden /> {T("Buscar actualizaciones")} <small>v{__VERSION__}</small>
-            </button>
-          </div>
-        </div>
+        <MenuAjustes tema={tema} alCerrar={() => setAjustes(false)} alIdioma={elegirIdioma} alTema={(t) => cambiarTema(t)}
+          alAccesibilidad={() => { setAjustes(false); setPanelA11y(true); }}
+          alActualizar={() => { setAjustes(false); buscarActualizaciones(); }} />
       )}
 
       {doc && !rapida && (
-        <div className="herramientas" role="toolbar" aria-label={T("Herramientas")}>
-          <Carril className="herramientas__grupo herramientas__lista">
-            {HERRAMIENTAS.map((h) => {
-              const I = h.icono;
-              return (
-                <button
-                  key={h.id}
-                  className={"herr" + (herramienta === h.id ? " herr--activa" : "") + (h.id === "censurar" ? " herr--censura" : "")}
-                  onClick={(e) => { elegirHerramienta(h.id); e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" }); }}
-                  aria-pressed={herramienta === h.id}
-                  title={T(h.nombre)}
-                >
-                  <I size={19} aria-hidden />
-                  <span>{T(h.nombre)}</span>
-                </button>
-              );
-            })}
-            <div className="herramientas__paginas">
-              <button className={"herr" + (menuPaginas ? " herr--activa" : "")} aria-haspopup="menu" aria-expanded={menuPaginas}
-                onClick={() => setMenuPaginas((v) => !v)} title={T("Ajustar, numerar y marca de agua")}>
-                <Files size={19} aria-hidden />
-                <span>{T("Páginas")} <ChevronDown size={12} aria-hidden className="herr__flecha" /></span>
-              </button>
-              {menuPaginas && (
-                <>
-                  <div className="menu-capa" onPointerDown={() => setMenuPaginas(false)} />
-                  <div className="menu-paginas" role="menu">
-                    {/* en el celular no se ven las miniaturas: rotar, borrar y ordenar también van acá */}
-                    {([
-                      ["rotar", RotateCw, "Rotar páginas", "Girá todas o solo algunas."],
-                      ["eliminar", Trash2, "Eliminar páginas", "Quitá las páginas que no querés."],
-                      ["ordenar", ArrowDownUp, "Ordenar páginas", "Cambiá el orden o invertilo."],
-                    ] as const).map(([id, I, t, d]) => (
-                      <button key={id} role="menuitem" className="menu-paginas__item solo-celular" onClick={() => {
-                        setMenuPaginas(false);
-                        if (bloqueado()) return;
-                        setPanel({ inicial: id });
-                      }}>
-                        <span className="tarjeta__icono"><I size={18} aria-hidden /></span>
-                        <span><strong>{T(t)}</strong><small>{T(d)}</small></span>
-                      </button>
-                    ))}
-                    {([
-                      ["ajustar", Scaling, "Ajustar páginas", "A4, Carta, márgenes o todas verticales"],
-                      ["numerar", ListOrdered, "Numerar páginas", "Agregá el número de página."],
-                      ["marca", Stamp, "Marca de agua", "Un texto de fondo en cada página."],
-                    ] as const).map(([id, I, t, d]) => (
-                      <button key={id} role="menuitem" className="menu-paginas__item" onClick={() => {
-                        setMenuPaginas(false);
-                        if (bloqueado()) return;
-                        if (id === "ajustar") setAjustando(true); else setPanel({ inicial: id });
-                      }}>
-                        <span className="tarjeta__icono"><I size={18} aria-hidden /></span>
-                        <span><strong>{T(t)}</strong><small>{T(d)}</small></span>
-                      </button>
-                    ))}
-                    <p className="menu-paginas__pie solo-compu">{T("Para rotar, borrar u ordenar, usá las miniaturas de la izquierda.")}</p>
-                  </div>
-                </>
-              )}
-            </div>
-          </Carril>
-          <div className="herramientas__grupo herramientas__extra">
-            <div className="herramientas__opciones">
-            {(herramienta === "texto" || textoSel) && (() => {
-              const valor = textoSel ? Math.round(textoSel.tam ?? tamTexto) : tamTexto;
-              const opciones = [...new Set([10, 12, 14, 18, 24, 32, valor])].sort((a, b) => a - b);
-              return (
-                <select className="tam" value={valor} aria-label={T("Tamaño")} title={T("Tamaño")}
-                  onChange={(e) => { const n = Number(e.target.value); setTamTexto(n); if (textoSel) cambiarEstiloTexto({ tam: n }); }}>
-                  {opciones.map((n) => <option key={n} value={n}>{n} pt</option>)}
-                </select>
-              );
-            })()}
-            {(CON_COLOR.has(herramienta) || textoSel) && (
-              <div className="colores" role="radiogroup" aria-label={T("Color")}>
-                {COLORES.filter((c) => (herramienta !== "texto" && !textoSel) || c.id !== "amarillo").map((c) => {
-                  const activo = textoSel ? mismoColor(textoSel.color, c.rgb) : color.id === c.id;
-                  return (
-                    <button
-                      key={c.id}
-                      role="radio"
-                      aria-checked={activo}
-                      aria-label={c.id}
-                      className={"color" + (activo ? " color--activo" : "")}
-                      style={{ background: c.css }}
-                      onClick={() => { setColor(c); if (textoSel) cambiarEstiloTexto({ color: c.rgb }); }}
-                    />
-                  );
-                })}
-              </div>
-            )}
-            {herramienta === "firma" && firma && (
-              <button className="chip-firma" onClick={() => setModalFirma(true)} title={T("Cambiar firma")}>
-                <img src={firma.url} alt={T("Tu firma")} /> <span>{T("Cambiar firma")}</span>
-              </button>
-            )}
-            {selAnot && (
-              <button className="boton boton--peligro boton--chico" onClick={borrarSeleccion}>
-                <Trash2 size={16} aria-hidden /> {T("Borrar")}
-              </button>
-            )}
-            </div>
-            <div className="herramientas__vista">
-            {/* en el celular: el zoom es con dos dedos y "Ajustar páginas" está en el menú Páginas */}
-            <button className="icono solo-compu" onClick={() => setAjustando(true)} title={T("Ajustar páginas")} aria-label={T("Ajustar páginas")}>
-              <Scaling size={18} />
-            </button>
-            <button className="icono" onClick={deshacer} disabled={!historial.length} title={T("Deshacer")} aria-label={T("Deshacer")}>
-              <Undo2 size={18} />
-            </button>
-            <span className="separador solo-compu" />
-            <button className="icono solo-compu" onClick={() => setZoom((z) => Math.max(z / 1.2, 0.2))} title={T("Alejar")} aria-label={T("Alejar")}><ZoomOut size={18} /></button>
-            <span className="zoom solo-compu">{Math.round(zoom * 100)}%</span>
-            <button className="icono solo-compu" onClick={() => setZoom((z) => Math.min(z * 1.2, 5))} title={T("Acercar")} aria-label={T("Acercar")}><ZoomIn size={18} /></button>
-            <button className="icono" onClick={() => ajustarAncho(doc, false)} title={T("Ajustar al ancho")} aria-label={T("Ajustar al ancho")}><MoveHorizontal size={18} /></button>
-            </div>
-          </div>
-        </div>
+        <BarraEditor
+          herramienta={herramienta} color={color} tamTexto={tamTexto} textoSel={textoSel} firma={firma}
+          haySeleccion={!!selAnot} puedeDeshacer={historial.length > 0} zoom={zoom}
+          menuPaginas={menuPaginas} alMenuPaginas={setMenuPaginas}
+          alHerramienta={elegirHerramienta}
+          alPanel={(id) => { if (!bloqueado()) setPanel({ inicial: id }); }}
+          alAjustar={() => { if (!bloqueado()) setAjustando(true); }}
+          alTamTexto={setTamTexto} alColor={setColor} alEstiloTexto={cambiarEstiloTexto}
+          alCambiarFirma={() => setModalFirma(true)} alBorrar={borrarSeleccion} alDeshacer={deshacer}
+          alZoom={setZoom} alAncho={() => ajustarAncho(doc, false)}
+        />
       )}
 
       <main className="cuerpo">
@@ -1120,70 +912,20 @@ export default function App() {
         alCancelar={() => { const prop = pidiendoClave.propietario; setPidiendoClave(null); if (!prop) setArchivo(null); }} />}
 
       {avisoSeguridad && (
-        <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="titulo-seg">
-          <div className="modal__caja modal__caja--seguridad">
-            {avisoSeguridad.restringido ? (
-              <>
-                <h2 id="titulo-seg"><ShieldAlert size={22} aria-hidden /> {T("Este PDF tiene restricciones")}</h2>
-                <p>{T("Su autor pidió que no se modifique: no se puede anotar, firmar, unir ni cambiarle páginas sin la contraseña de permisos. Si tenés derecho a usarlo así (por ejemplo, es tuyo o lo necesitás para un trámite), podés usarlo igual.")}</p>
-                <p className="modal__ayuda">{avisoSeguridad.permisos.copiar && avisoSeguridad.permisos.imprimir ? T("Sí podés copiar el texto e imprimirlo.")
-                  : avisoSeguridad.permisos.copiar ? T("Sí podés copiar el texto.") : avisoSeguridad.permisos.imprimir ? T("Sí podés imprimirlo.") : ""}
-                  </p>
-              </>
-            ) : avisoSeguridad.firma === "valida" ? (
-              <>
-                <h2 id="titulo-seg"><BadgeCheck size={22} aria-hidden /> {T("Este PDF tiene firma digital")}</h2>
-                <p>{T("Podés verlo y usar las herramientas, pero el archivo que guardes NO va a tener una firma válida: cualquier cambio la invalida (en Acrobat aparece como alterada), y al unir o extraer páginas se pierde.")}</p>
-                <p className="modal__ayuda">{T("El original no se modifica y sigue firmado: para trámites o para mandarlo como documento firmado, usá siempre el original.")}</p>
-              </>
-            ) : (
-              <>
-                <h2 id="titulo-seg"><ShieldAlert size={22} aria-hidden /> {T("La firma digital ya no es válida")}</h2>
-                <p>{T("Este PDF tiene una firma digital, pero el archivo se modificó después de firmarse (por ejemplo, es una copia unida o comprimida). Aunque se vea el sello de la firma, no sirve como documento firmado.")}</p>
-                <p className="modal__ayuda">{T("Si necesitás el documento firmado, pedí el original a quien lo firmó.")}</p>
-              </>
-            )}
-            <div className="modal__botones">
-              {avisoSeguridad.restringido && <button className="boton boton--suave" onClick={() => { setAvisoSeguridad(null); setPidiendoClave({ propietario: true }); }}>{T("Tengo la contraseña")}</button>}
-              {avisoSeguridad.restringido && <button className="boton boton--suave" onClick={() => {
-                if (!window.confirm(T("Su autor pidió que no se modifique este PDF. Seguí solo si tenés derecho a usarlo así (por ejemplo, es tuyo o lo necesitás para un trámite). ¿Usarlo igual?"))) return;
-                setAvisoSeguridad(null);
-                setSeguridad((s) => (s ? { ...s, restringido: false } : s));
-              }}>{T("Usarlo igual")}</button>}
-              <span className="espacio" />
-              <button className="boton boton--primario" autoFocus onClick={() => setAvisoSeguridad(null)}>{T("Entendido")}</button>
-            </div>
-          </div>
-        </div>
+        <AvisoSeguridad s={avisoSeguridad} alCerrar={() => setAvisoSeguridad(null)}
+          alTengoClave={() => { setAvisoSeguridad(null); setPidiendoClave({ propietario: true }); }}
+          alUsarIgual={() => { setAvisoSeguridad(null); setSeguridad((x) => (x ? { ...x, restringido: false } : x)); }} />
       )}
 
       {preguntaCerrar && (
-        <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="titulo-cerrar" onPointerDown={(e) => e.target === e.currentTarget && setPreguntaCerrar(false)}>
-          <div className="modal__caja">
-            <h2 id="titulo-cerrar">{T("¿Guardar los cambios?")}</h2>
-            <p>{T("Hiciste cambios en “{n}”. Si cerrás sin guardar, se pierden.", { n: archivo?.nombre || "" })}</p>
-            <div className="modal__botones">
-              <button className="boton boton--suave" onClick={() => setPreguntaCerrar(false)}>{T("Cancelar")}</button>
-              <span className="espacio" />
-              <button className="boton boton--suave" onClick={() => cerrarDocumento(true)}>{T("Cerrar sin guardar")}</button>
-              <button className="boton boton--primario" autoFocus onClick={() => { setPreguntaCerrar(false); cerrarDespues.current = true; guardar(); }}>{T("Guardar")}</button>
-            </div>
-          </div>
-        </div>
+        <PreguntaGuardar nombre={archivo?.nombre || ""} alCancelar={() => setPreguntaCerrar(false)}
+          alCerrarSinGuardar={() => cerrarDocumento(true)}
+          alGuardar={() => { setPreguntaCerrar(false); cerrarDespues.current = true; guardar(); }} />
       )}
 
       {confirmarCensura !== null && (
-        <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="titulo-censura">
-          <div className="modal__caja">
-            <h2 id="titulo-censura"><EyeOff size={20} aria-hidden /> {T("Censura definitiva")}</h2>
-            <p>{T("Hay {n} zonas marcadas para censurar. Al guardar, el texto, las imágenes y los dibujos que estén debajo se borran del archivo y no se pueden recuperar.", { n: confirmarCensura })}</p>
-            <div className="modal__botones">
-              <span className="espacio" />
-              <button className="boton boton--suave" onClick={() => { cerrarDespues.current = false; setConfirmarCensura(null); }}>{T("Cancelar")}</button>
-              <button className="boton boton--peligro" onClick={() => guardar(true)}>{T("Censurar y guardar")}</button>
-            </div>
-          </div>
-        </div>
+        <ConfirmarCensura zonas={confirmarCensura} alConfirmar={() => guardar(true)}
+          alCancelar={() => { cerrarDespues.current = false; setConfirmarCensura(null); }} />
       )}
 
       {panel && (
@@ -1212,38 +954,18 @@ export default function App() {
       {escaner && <Escaner hayDocumento={!!doc} alCerrar={() => setEscaner(false)} alCrear={(im, an, rec) => crearDesdeEscaneo(im, an, rec)} />}
       {ajustando && <AjustarPaginas alAceptar={(o) => ajustarPaginas(o)} alCancelar={() => setAjustando(false)} />}
 
-      {paleta && <Paleta comandos={comandos()} alCerrar={() => setPaleta(false)} />}
+      {paleta && <Paleta comandos={armarComandos({
+        hayDocumento: !!doc, puedeDeshacer: historial.length > 0,
+        herramienta: elegirHerramienta, rapida: abrirRapida, ajustar: () => { if (!bloqueado()) setAjustando(true); },
+        panel: (id) => conDocumento(() => setPanel({ inicial: id })), abrir: () => abrirDialogo(), tema: (t) => cambiarTema(t),
+        actualizar: () => buscarActualizaciones(), cerrar: () => cerrarDocumento(), guardar: () => guardar(),
+        deshacer, accesibilidad: () => setPanelA11y(true),
+      })} alCerrar={() => setPaleta(false)} />}
       {panelA11y && <AccesibilidadPanel valor={a11y} alCambiar={cambiarA11y} alCerrar={() => setPanelA11y(false)} />}
 
       {marca.asistente && <Labcin evento={eventoLabcin} voz={a11y.voz} asistente={marca.asistente} />}
 
-      {intro && (
-        <div className={"intro" + (esOrganismo(marca) && marca.sigla ? " intro--sigla" : "")} aria-hidden onClick={() => setIntro(false)}>
-          {esOrganismo(marca) ? (
-            // versión de un organismo: su logo y su nombre al frente; Ozone PDF y Pache Labs, chico
-            <div className="intro__marca intro__marca--organismo">
-              {marca.sigla ? (
-                <div className="intro__giro">
-                  <span className="intro__sigla">{marca.sigla}</span>
-                  <img className="intro__logo" src={marca.logoClaro} alt="" width={120} height={120} />
-                </div>
-              ) : <img className="intro__logo" src={marca.logoClaro} alt="" width={120} height={120} />}
-              <p className="intro__nombre">{marca.subtitulo}</p>
-              <p className="intro__de">{marca.nombre} · {T("Desarrollado por")} Pache Labs</p>
-            </div>
-          ) : (
-          <div className="intro__marca">
-            <div className="intro__frasco">
-              <img src="/img/intro-avatar-solo.png" alt="" width={140} height={140} />
-              <span className="burbuja b1" /><span className="burbuja b2" /><span className="burbuja b3" />
-              <span className="burbuja b4">&lt;&gt;</span>
-            </div>
-            <p className="intro__nombre">Ozone<span>.</span>PDF</p>
-            <p className="intro__de">Pache Labs</p>
-          </div>
-          )}
-        </div>
-      )}
+      {intro && <Intro alCerrar={() => setIntro(false)} />}
 
       {aviso && <div className={"aviso" + (aviso.tipo ? ` aviso--${aviso.tipo}` : "")} role="status">{aviso.texto}</div>}
       {ocupado && <div className="cargando" aria-hidden><span /></div>}
@@ -1251,4 +973,3 @@ export default function App() {
   );
 }
 
-const NOMBRE_TEMA: Record<Tema, string> = { auto: "Automático", claro: "Claro", oscuro: "Oscuro" };

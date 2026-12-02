@@ -1145,3 +1145,13 @@ html.a11y-sin-movimiento .carril__flecha svg { animation: none; }
 .campo--lista { cursor: pointer; appearance: none; -webkit-appearance: none; }
 .campo--lista option { color: #111; background: #fff; }
 @media print { .campo { display: none; } }
+
+/* Escáner: ver una hoja de cerca (zoom con dos dedos, doble toque o rueda) */
+.visor-hoja { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; background: #0b0c0e; color: #fff; }
+.visor-hoja__barra { display: flex; align-items: center; gap: 6px; padding: 8px 12px; padding-top: max(8px, var(--borde-arriba, 0px));
+  background: #121317; border-bottom: 1px solid rgba(255, 255, 255, .1); font-weight: 700; font-variant-numeric: tabular-nums; }
+.visor-hoja__marco { position: relative; flex: 1; overflow: hidden; display: grid; place-items: center; touch-action: none; cursor: grab; }
+.visor-hoja__marco:active { cursor: grabbing; }
+.visor-hoja__marco img { max-width: 100%; max-height: 100%; object-fit: contain; transform-origin: center; will-change: transform;
+  user-select: none; -webkit-user-select: none; background: #fff; box-shadow: 0 8px 40px rgba(0, 0, 0, .5); }
+.visor-hoja__ayuda { margin: 0; padding: 8px 16px; padding-bottom: max(8px, var(--borde-abajo, 0px)); text-align: center; font-size: .85rem; color: rgba(255, 255, 255, .7); }

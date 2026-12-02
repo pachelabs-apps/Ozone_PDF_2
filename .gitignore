@@ -21,3 +21,6 @@ build/
 *.apk
 *.jks
 *.keystore
+
+# PDF reales de prueba (de terceros): se bajan con  npm run probar:pdfs
+/pruebas/corpus/pdfs/
