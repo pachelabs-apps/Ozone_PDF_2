@@ -91,3 +91,20 @@ test("al borrar una anotación se olvidan sus pasos, no los demás", () => {
   ];
   assert.deepEqual(sinAnotacion(h, 0, 1).map((p) => p.tipo), ["crear", "estructura", "textoBorrado"]);
 });
+
+// En Windows, Vite deja sin procesar import.meta.glob con el alias @marca y la app no abre (pasó en 2.1.13).
+test("el código no usa import.meta.glob (en Windows la app no abriría)", async () => {
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const malos = [];
+  const recorrer = (d) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const r = join(d, e.name);
+      if (e.isDirectory()) recorrer(r);
+      else if (/\.(tsx?|jsx?)$/.test(e.name) && /import\.meta\.glob\s*\(/.test(readFileSync(r, "utf8"))) malos.push(r);
+    }
+  };
+  recorrer(fileURLToPath(new URL("../src", import.meta.url)));
+  assert.deepEqual(malos, []);
+});

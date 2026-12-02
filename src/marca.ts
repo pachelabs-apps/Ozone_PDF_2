@@ -3,13 +3,13 @@
 // un organismo cambia su nombre, logo y colores sin tocar el código.
 import datos from "@marca/marca.json";
 import logo from "@marca/logo.png";
+// imágenes opcionales de la carpeta de la marca (las busca vite.config.ts; null si no están)
+import { mascota as imagenMascotaMarca, logoBlanco as logoBlancoMarca } from "virtual:marca-extras";
 
 // Imagen de la mascota propia del organismo, si la carpeta de la marca la trae (mascota.png, .svg, .webp o .gif).
-const imagenesMascota = import.meta.glob("@marca/mascota.{png,svg,webp,gif}", { eager: true, query: "?url", import: "default" }) as Record<string, string>;
-const imagenMascota: string | null = Object.values(imagenesMascota)[0] ?? null;
+const imagenMascota: string | null = imagenMascotaMarca;
 // Versión blanca del logo (logo-blanco.svg/png/webp), para la presentación y la barra oscura de arriba.
-const logosBlancos = import.meta.glob("@marca/logo-blanco.{svg,png,webp}", { eager: true, query: "?url", import: "default" }) as Record<string, string>;
-const logoBlanco: string | null = Object.values(logosBlancos)[0] ?? null;
+const logoBlanco: string | null = logoBlancoMarca;
 
 // Quién da los tips: Labcin, una imagen (el logo o la mascota del organismo) o nadie.
 export type Asistente = { tipo: "labcin" } | { tipo: "imagen"; imagen: string; nombre: string | null };

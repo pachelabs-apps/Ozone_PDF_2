@@ -2362,7 +2362,7 @@ dependencies = [
 
 [[package]]
 name = "ozone-pdf"
-version = "2.1.13"
+version = "2.1.14"
 dependencies = [
  "serde",
  "serde_json",
