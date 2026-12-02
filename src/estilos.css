@@ -588,6 +588,8 @@ html.tema-oscuro {
 
 .editor { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 16px 14px; gap: 10px; }
 .editor__ayuda { margin: 0; text-align: center; color: rgba(255, 255, 255, .7); font-size: .92rem; }
+.editor__cerca { margin-left: 10px; vertical-align: middle; }
+.editor__cerca:disabled { opacity: .6; }
 .editor__area { flex: 1; min-height: 0; display: grid; place-items: center; }
 .editor__foto { position: relative; touch-action: none; user-select: none; }
 .editor__foto img { width: 100%; height: 100%; display: block; border-radius: 4px; pointer-events: none; }

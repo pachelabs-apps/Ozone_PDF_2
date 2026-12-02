@@ -265,6 +265,7 @@ export default function Escaner(p: {
           alCambiar={(f) => setFotos((a) => a.map((x) => (x.id === f.id ? f : x)))}
           alListo={guardarEdicion}
           alBorrar={() => borrar(editando!)}
+          numero={editando! + 1}
         />
       ) : (
         <div className="escaner__cuerpo">
@@ -342,7 +343,7 @@ export default function Escaner(p: {
 const ZOOM_LUPA = 2.5;
 const LADO_LUPA = 116;
 
-function Editor(p: { foto: Foto; alCambiar: (f: Foto) => void; alListo: (f: Foto) => void; alBorrar: () => void }) {
+function Editor(p: { foto: Foto; numero: number; alCambiar: (f: Foto) => void; alListo: (f: Foto) => void; alBorrar: () => void }) {
   const f = p.foto;
   const caja = useRef<HTMLDivElement>(null);
   const [tam, setTam] = useState({ w: 0, h: 0 });
@@ -351,6 +352,16 @@ function Editor(p: { foto: Foto; alCambiar: (f: Foto) => void; alListo: (f: Foto
   const arrastre = useRef<{ i: number; dx: number; dy: number } | null>(null);
   const [lupa, setLupa] = useState<Punto | null>(null);
   const [vista, setVista] = useState<string>(f.url);
+  // ver de cerca la hoja como va a quedar (recortada, con el filtro y el giro), antes de aceptarla
+  const [cerca, setCerca] = useState<string | null>(null);
+  const [preparando, setPreparando] = useState(false);
+  async function verDeCerca() {
+    setPreparando(true);
+    try { setCerca((await procesar(f)).url); }
+    catch (e) { registrar("verDeCerca", e); }
+    finally { setPreparando(false); }
+  }
+  function cerrarCerca() { if (cerca) URL.revokeObjectURL(cerca); setCerca(null); }
 
   useEffect(() => {
     const el = caja.current!;
@@ -426,6 +437,9 @@ function Editor(p: { foto: Foto; alCambiar: (f: Foto) => void; alListo: (f: Foto
       <p className="editor__ayuda">
         {T("Ajustá las esquinas a la hoja.")}
         {cambiadas && <> · <button type="button" className="enlace enlace--claro" onClick={() => p.alCambiar({ ...f, esquinas: f.auto })}>{T("Restablecer")}</button></>}
+        <button type="button" className="chip chip--oscuro editor__cerca" onClick={verDeCerca} disabled={preparando}>
+          <ZoomIn size={16} aria-hidden /> {preparando ? T("Procesando…") : T("Ver de cerca")}
+        </button>
       </p>
       <div className="editor__area" ref={caja}>
         <div
@@ -470,6 +484,7 @@ function Editor(p: { foto: Foto; alCambiar: (f: Foto) => void; alListo: (f: Foto
         <span className="espacio" />
         <button className="boton boton--primario" onClick={() => p.alListo(f)}><Check size={18} aria-hidden /> {T("Listo")}</button>
       </div>
+      {cerca && <VisorHoja url={cerca} numero={p.numero} alCerrar={cerrarCerca} />}
     </div>
   );
 }
