@@ -9,6 +9,12 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.google.android.play.agesignals.AgeSignalsAccessRequest
+import com.google.android.play.agesignals.AgeSignalsManagerFactory
+import com.google.android.play.agesignals.AgeSignalsRequest
+import com.google.android.play.agesignals.ApplicableAgeFeaturesRequest
+import com.google.android.play.agesignals.model.AgeSignalsStatus
+import com.google.android.play.agesignals.model.ApplicableAgeFeature
 import kotlin.math.roundToInt
 
 // La app ocupa toda la pantalla, también detrás de la barra de estado y de los botones del sistema.
@@ -24,6 +30,35 @@ class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    if (savedInstanceState == null) pedirSenalDeEdad()
+  }
+
+  // Señal de edad de Google Play (Play Age Signals). Algunas leyes (California AB 1043, Brasil y otras)
+  // piden que la app la consulte al abrirse. Ozone PDF es apta para todo público, así que la respuesta
+  // no cambia nada: no se guarda, no se manda a ningún lado y la app funciona igual para cualquier edad.
+  // La consulta la resuelve la app de Play Store del celular; Ozone PDF sigue sin usar internet.
+  // Si no hay Play Store (por ejemplo, una versión instalada con el .apk), simplemente no pasa nada.
+  private fun pedirSenalDeEdad() {
+    try {
+      val gestor = AgeSignalsManagerFactory.create(applicationContext)
+      gestor.getApplicableAgeFeatures(ApplicableAgeFeaturesRequest.builder().build())
+        .addOnSuccessListener { aplicables ->
+          // solo donde la ley lo exige: ahí Play Store puede mostrar su pedido de compartir la edad
+          if (!aplicables.features().contains(ApplicableAgeFeature.MANDATORY_SHARING)) return@addOnSuccessListener
+          gestor.requestAgeSignalsAccess(AgeSignalsAccessRequest.builder().setActivity(this).build())
+            .addOnSuccessListener { acceso ->
+              if (acceso.ageSignalsStatus() == AgeSignalsStatus.SHARED) {
+                gestor.checkAgeSignals(AgeSignalsRequest.builder().build())
+                  .addOnSuccessListener { /* apta para todo público: no se usa la edad */ }
+                  .addOnFailureListener { /* sin Play Store o sin respuesta: la app sigue igual */ }
+              }
+            }
+            .addOnFailureListener { }
+        }
+        .addOnFailureListener { }
+    } catch (e: Throwable) {
+      // nunca debe impedir que la app abra
+    }
   }
 
   override fun onWebViewCreate(webView: WebView) {

@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Ozone PDF no se conecta a internet: la versión publicada NO tiene permiso de internet.
          Solo la versión de prueba (src/debug) lo pide, para cargar la pantalla desde la compu. -->
     <!-- la cámara, solo para "Fotos a PDF" (escanear) -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- ninguna biblioteca (por ejemplo, la de señal de edad de Google Play) puede sumar permiso de internet -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <!-- AndroidTV support -->
